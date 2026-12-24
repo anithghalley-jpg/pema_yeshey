@@ -12,6 +12,7 @@
     data: window.SiteAPI.getLocalData(),
     activeTab: "packages",
     expandedPackageId: null,
+    openItineraryPackageId: null,
     searchQuery: "",
     selectedAlbumId: "all_albums_overview", // "all_albums_overview" | "all_photos" | <albumId>
     lightboxItems: [],
@@ -40,14 +41,16 @@
     applyHashTab();
     window.addEventListener("hashchange", applyHashTab);
 
-    // Fetch fresh data from Google Sheets if configured
+    // Fetch fresh data silently in the background from Google Sheets if configured
     if (window.SiteAPI.getScriptUrl()) {
-      const loader = document.getElementById("loading-banner");
-      if (loader) loader.hidden = false;
-      const result = await window.SiteAPI.loadAllData({ preferRemote: true });
-      if (loader) loader.hidden = true;
-      state.data = result.data;
-      renderAll();
+      window.SiteAPI.loadAllData({ preferRemote: true })
+        .then((result) => {
+          if (result && result.source === "google_sheets") {
+            state.data = result.data;
+            renderAll();
+          }
+        })
+        .catch(() => {});
     }
   }
 
@@ -190,12 +193,16 @@
     grid.innerHTML = visible
       .map((pkg) => {
         const isExpanded = state.expandedPackageId === pkg.id;
+        const isItineraryOpen = state.openItineraryPackageId === pkg.id;
         const coverSrc = resolveImageUrl(pkg.coverImage, 1200);
         const detailImages = Array.isArray(pkg.detailImages)
           ? pkg.detailImages.filter(Boolean)
           : [];
         const highlights = Array.isArray(pkg.highlights)
           ? pkg.highlights.filter(Boolean)
+          : [];
+        const itinerary = Array.isArray(pkg.itinerary)
+          ? [...pkg.itinerary].sort((a, b) => Number(a.day || 0) - Number(b.day || 0))
           : [];
 
         const mailSubject = encodeURIComponent(`Booking Inquiry: ${pkg.title}`);
@@ -309,12 +316,119 @@
                       <p class="muted" style="margin:0;font-size:0.88rem;">Reach out directly to confirm dates, customize the itinerary, or reserve your spot.</p>
                       <div class="package-cta-actions">
                         <a href="${mailHref}" class="btn btn-primary btn-sm">Inquire by Email</a>
-                        ${waHref ? `<a href="${waHref}" target="_blank" rel="noopener" class="btn btn-accent btn-sm">WhatsApp Guide</a>` : ""}
+                        ${waHref ? `<a href="${waHref}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">WhatsApp Guide</a>` : ""}
                         <button type="button" class="btn btn-outline btn-sm" data-collapse-pkg="${escapeHtml(pkg.id)}">Close</button>
                       </div>
                     </div>
                   </div>
                 </div>
+
+                <!-- Dedicated Day-Wise Itinerary Action Bar -->
+                <div class="itinerary-action-bar">
+                  <div>
+                    <strong>Day-Wise Itinerary</strong>
+                    <span class="muted">${itinerary.length ? `${itinerary.length} ${itinerary.length === 1 ? "day" : "days"} planned with photos & highlights` : "View day-by-day schedule"}</span>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn ${isItineraryOpen ? "btn-outline" : "btn-accent"}"
+                    data-toggle-itinerary="${escapeHtml(pkg.id)}"
+                    aria-expanded="${isItineraryOpen}"
+                  >
+                    ${
+                      isItineraryOpen
+                        ? "Hide Day-Wise Itinerary"
+                        : itinerary.length
+                        ? `See Day-Wise Itinerary (${itinerary.length} ${itinerary.length === 1 ? "Day" : "Days"})`
+                        : "See Day-Wise Itinerary"
+                    }
+                  </button>
+                </div>
+
+                ${
+                  isItineraryOpen
+                    ? `
+                  <div class="itinerary-drawer" id="itinerary-${escapeHtml(pkg.id)}">
+                    <div class="itinerary-drawer-header">
+                      <div>
+                        <span class="eyebrow" style="margin-bottom:4px;">Day-by-Day Schedule</span>
+                        <h4>Day-Wise Itinerary</h4>
+                      </div>
+                      <button type="button" class="btn btn-outline btn-sm" data-toggle-itinerary="${escapeHtml(pkg.id)}">Hide Itinerary</button>
+                    </div>
+
+                    ${
+                      itinerary.length
+                        ? `
+                      <div class="itinerary-timeline">
+                        ${itinerary
+                          .map((dayItem, dayIdx) => {
+                            const dayImgs = Array.isArray(dayItem.images) ? dayItem.images.filter(Boolean) : [];
+                            const dayBullets = Array.isArray(dayItem.bullets) ? dayItem.bullets.filter(Boolean) : [];
+                            const isReversed = dayIdx % 2 === 1;
+                            const mediaClass = dayImgs.length > 1 ? "itinerary-day-images--multi" : "itinerary-day-images--single";
+                            return `
+                              <div class="itinerary-day-card ${dayImgs.length ? "has-media" : "no-media"} ${isReversed ? "is-reversed" : ""}">
+                                ${
+                                  dayImgs.length
+                                    ? `
+                                  <div class="itinerary-day-media">
+                                    <div class="itinerary-day-images ${mediaClass}">
+                                      ${dayImgs
+                                        .map((imgUrl, imgIdx) => {
+                                          const resolved = resolveImageUrl(imgUrl, 1000);
+                                          return `
+                                            <button type="button" class="itinerary-img-btn ${imgIdx === 0 && dayImgs.length > 1 ? "is-lead" : ""}" data-day-photo="${escapeHtml(pkg.id)}" data-day-idx="${dayIdx}" data-img-idx="${imgIdx}" aria-label="View Day ${dayIdx + 1} photo ${imgIdx + 1}">
+                                              <img
+                                                src="${escapeHtml(resolved)}"
+                                                data-orig-src="${escapeHtml(imgUrl)}"
+                                                alt="${escapeHtml(dayItem.title || `Day ${dayIdx + 1}`)} photo ${imgIdx + 1}"
+                                                loading="lazy"
+                                                onerror="window.__handleImgErr(this, this.dataset.origSrc)"
+                                              />
+                                            </button>
+                                          `;
+                                        })
+                                        .join("")}
+                                    </div>
+                                  </div>
+                                `
+                                    : ""
+                                }
+
+                                <div class="itinerary-day-content">
+                                  <div class="itinerary-day-head">
+                                    <span class="day-badge">Day ${escapeHtml(dayItem.day || dayIdx + 1)}</span>
+                                    <h5>${escapeHtml(dayItem.title || `Day ${dayIdx + 1} Activities`)}</h5>
+                                  </div>
+
+                                  ${
+                                    dayBullets.length
+                                      ? `
+                                    <ul class="itinerary-bullets">
+                                      ${dayBullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}
+                                    </ul>
+                                  `
+                                      : ""
+                                  }
+                                </div>
+                              </div>
+                            `;
+                          })
+                          .join("")}
+                      </div>
+                    `
+                        : `
+                      <div class="empty-state" style="padding:28px 20px;">
+                        <h3 style="font-size:1.1rem;">Day-wise itinerary coming soon</h3>
+                        <p style="margin:0;">No individual day entries have been added for this package yet. Add days in the Admin panel or contact the guide for a detailed schedule.</p>
+                      </div>
+                    `
+                    }
+                  </div>
+                `
+                    : ""
+                }
               </div>
             `
                 : ""
@@ -328,7 +442,11 @@
     grid.querySelectorAll("[data-toggle-pkg]").forEach((trigger) => {
       const toggle = () => {
         const id = trigger.dataset.togglePkg;
-        state.expandedPackageId = state.expandedPackageId === id ? null : id;
+        const closing = state.expandedPackageId === id;
+        state.expandedPackageId = closing ? null : id;
+        if (closing || state.openItineraryPackageId !== id) {
+          state.openItineraryPackageId = null;
+        }
         renderPackages();
         if (state.expandedPackageId) {
           const card = grid.querySelector(`[data-package-id="${CSS.escape(id)}"]`);
@@ -353,7 +471,47 @@
     grid.querySelectorAll("[data-collapse-pkg]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.expandedPackageId = null;
+        state.openItineraryPackageId = null;
         renderPackages();
+      });
+    });
+
+    // Bind Day-Wise Itinerary toggle button
+    grid.querySelectorAll("[data-toggle-itinerary]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.toggleItinerary;
+        const opening = state.openItineraryPackageId !== id;
+        state.openItineraryPackageId = opening ? id : null;
+        renderPackages();
+        if (opening) {
+          const drawer = document.getElementById(`itinerary-${id}`);
+          if (drawer) {
+            setTimeout(() => {
+              const y = drawer.getBoundingClientRect().top + window.scrollY - 96;
+              window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+            }, 40);
+          }
+        }
+      });
+    });
+
+    // Bind itinerary day images to lightbox
+    grid.querySelectorAll("[data-day-photo]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const pkg = state.data.packages.find((p) => p.id === btn.dataset.dayPhoto);
+        if (!pkg || !Array.isArray(pkg.itinerary)) return;
+        const sortedDays = [...pkg.itinerary].sort((a, b) => Number(a.day || 0) - Number(b.day || 0));
+        const dayItem = sortedDays[Number(btn.dataset.dayIdx || 0)];
+        if (!dayItem || !Array.isArray(dayItem.images)) return;
+        const imgs = dayItem.images.filter(Boolean);
+        openLightbox(
+          imgs.map((url, idx) => ({
+            url,
+            title: `Day ${dayItem.day || Number(btn.dataset.dayIdx) + 1}: ${dayItem.title || pkg.title}`,
+            caption: `${pkg.title} · Photo ${idx + 1}`
+          })),
+          Number(btn.dataset.imgIdx || 0)
+        );
       });
     });
 

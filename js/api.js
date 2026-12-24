@@ -65,18 +65,64 @@ window.SiteAPI = (function () {
     return defaults;
   }
 
-  function normalizeData(raw) {
+  function normalizeItinerary(rawItinerary) {
+    if (!Array.isArray(rawItinerary)) return [];
+    return rawItinerary
+      .map((item, idx) => ({
+        id: item.id || window.SiteUtils.generateId("day"),
+        day: Number(item.day || idx + 1),
+        title: String(item.title || "").trim(),
+        images: Array.isArray(item.images) ? item.images.map(String).filter(Boolean) : [],
+        bullets: Array.isArray(item.bullets) ? item.bullets.map(String).filter(Boolean) : []
+      }))
+      .sort((a, b) => a.day - b.day);
+  }
+
+  function normalizeData(raw, fallbackPackages = null) {
     const def = window.DEFAULT_SITE_DATA;
     const data = raw && typeof raw === "object" ? raw : {};
+
+    const defaultPkgMap = {};
+    (def.packages || []).forEach((p) => {
+      defaultPkgMap[p.id] = p;
+    });
+
+    const fallbackPkgMap = {};
+    if (Array.isArray(fallbackPackages)) {
+      fallbackPackages.forEach((p) => {
+        fallbackPkgMap[p.id] = p;
+      });
+    }
+
+    const rawPackages = Array.isArray(data.packages) ? data.packages : def.packages;
+    const packages = window.SiteUtils.sortByOrder(
+      rawPackages.map((pkg) => {
+        // Preserve existing/default itinerary if remote Apps Script hasn't been updated yet (itinerary === undefined)
+        let resolvedItinerary = pkg.itinerary;
+        if (!Array.isArray(resolvedItinerary)) {
+          if (fallbackPkgMap[pkg.id] && Array.isArray(fallbackPkgMap[pkg.id].itinerary)) {
+            resolvedItinerary = fallbackPkgMap[pkg.id].itinerary;
+          } else if (defaultPkgMap[pkg.id] && Array.isArray(defaultPkgMap[pkg.id].itinerary)) {
+            resolvedItinerary = defaultPkgMap[pkg.id].itinerary;
+          } else {
+            resolvedItinerary = [];
+          }
+        }
+        return {
+          ...pkg,
+          detailImages: Array.isArray(pkg.detailImages) ? pkg.detailImages.filter(Boolean) : [],
+          highlights: Array.isArray(pkg.highlights) ? pkg.highlights.filter(Boolean) : [],
+          itinerary: normalizeItinerary(resolvedItinerary)
+        };
+      })
+    );
 
     return {
       settings: {
         ...def.settings,
         ...(data.settings || {})
       },
-      packages: window.SiteUtils.sortByOrder(
-        Array.isArray(data.packages) ? data.packages : def.packages
-      ),
+      packages,
       about: {
         ...def.about,
         ...(data.about || {}),
@@ -128,7 +174,7 @@ window.SiteAPI = (function () {
         throw new Error(payload?.error || "Invalid response from Google Sheets");
       }
 
-      const remoteData = normalizeData(payload.data || payload);
+      const remoteData = normalizeData(payload.data || payload, localData.packages);
       saveLocalData(remoteData);
       return {
         data: remoteData,

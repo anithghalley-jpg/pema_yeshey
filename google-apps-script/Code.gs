@@ -4,11 +4,12 @@
  * ============================================================================
  * Creates and maintains one dedicated, formatted, sorted sheet (tab) per
  * section of the website:
- *   1. Packages   — Tour packages & expandable details (sorted by sortOrder)
- *   2. About      — Guide profile & highlight cards (sorted by section & order)
- *   3. Albums     — Photo albums (sorted by sortOrder)
- *   4. Gallery    — Google Drive image links per album (sorted by album & order)
- *   5. Settings   — Site branding & contact details (sorted by key)
+ *   1. Packages         — Tour packages & expandable details (sorted by sortOrder)
+ *   2. PackageItinerary — Day-wise itinerary images & bullets per package (sorted)
+ *   3. About            — Guide profile & highlight cards (sorted by section & order)
+ *   4. Albums           — Photo albums (sorted by sortOrder)
+ *   5. Gallery          — Google Drive image links per album (sorted by album & order)
+ *   6. Settings         — Site branding & contact details (sorted by key)
  *
  * SETUP:
  *   1. Create a new Google Sheet.
@@ -30,6 +31,7 @@ const API_SECRET = "";
 
 const SHEET_NAMES = {
   PACKAGES: "Packages",
+  PACKAGE_ITINERARY: "PackageItinerary",
   ABOUT: "About",
   ALBUMS: "Albums",
   GALLERY: "Gallery",
@@ -52,6 +54,16 @@ const HEADERS = {
     "highlights",
     "inclusions",
     "active",
+    "updatedAt"
+  ],
+  [SHEET_NAMES.PACKAGE_ITINERARY]: [
+    "packageTitle",
+    "dayNumber",
+    "id",
+    "packageId",
+    "dayTitle",
+    "images",
+    "bulletPoints",
     "updatedAt"
   ],
   [SHEET_NAMES.ABOUT]: [
@@ -140,6 +152,7 @@ function doPost(e) {
     switch (action) {
       case "replacePackages":
         writePackagesSheet(payload.packages || []);
+        writePackageItinerarySheet(payload.packages || []);
         return jsonResponse({ ok: true, action: action, count: (payload.packages || []).length });
 
       case "saveAbout":
@@ -163,6 +176,7 @@ function doPost(e) {
       case "syncAll": {
         const d = payload.data || {};
         writePackagesSheet(d.packages || []);
+        writePackageItinerarySheet(d.packages || []);
         writeAboutSheet(d.about || {});
         writeAlbumsSheet(d.albums || []);
         writeGallerySheet(d.gallery || [], d.albums || []);
@@ -330,9 +344,12 @@ function parseListCell(val) {
 
 function readPackagesSheet() {
   const rows = sheetToObjects(SHEET_NAMES.PACKAGES);
+  const itineraryByPkg = readPackageItineraryMap();
+
   const packages = rows.map(function (r, idx) {
+    const id = String(r.id || "pkg-" + (idx + 1));
     return {
-      id: String(r.id || "pkg-" + (idx + 1)),
+      id: id,
       sortOrder: Number(r.sortOrder || idx + 1),
       title: String(r.title || ""),
       location: String(r.location || ""),
@@ -345,6 +362,7 @@ function readPackagesSheet() {
       fullDescription: String(r.fullDescription || ""),
       highlights: parseListCell(r.highlights),
       inclusions: String(r.inclusions || ""),
+      itinerary: itineraryByPkg[id] || [],
       active: String(r.active).toLowerCase() !== "false",
       updatedAt: String(r.updatedAt || "")
     };
@@ -354,6 +372,30 @@ function readPackagesSheet() {
     return a.sortOrder - b.sortOrder;
   });
   return packages;
+}
+
+function readPackageItineraryMap() {
+  const rows = sheetToObjects(SHEET_NAMES.PACKAGE_ITINERARY);
+  const map = {};
+  rows.forEach(function (r, idx) {
+    const pkgId = String(r.packageId || "").trim();
+    if (!pkgId) return;
+    if (!map[pkgId]) map[pkgId] = [];
+    map[pkgId].push({
+      id: String(r.id || "day-" + (idx + 1)),
+      day: Number(r.dayNumber || map[pkgId].length + 1),
+      title: String(r.dayTitle || ""),
+      images: parseListCell(r.images),
+      bullets: parseListCell(r.bulletPoints)
+    });
+  });
+
+  Object.keys(map).forEach(function (pkgId) {
+    map[pkgId].sort(function (a, b) {
+      return a.day - b.day;
+    });
+  });
+  return map;
 }
 
 function readAboutSheet() {
@@ -467,6 +509,38 @@ function writePackagesSheet(packages) {
   });
 
   overwriteSheetTable(SHEET_NAMES.PACKAGES, rows);
+}
+
+function writePackageItinerarySheet(packages) {
+  const sortedPkgs = (packages || []).slice().sort(function (a, b) {
+    return Number(a.sortOrder || 9999) - Number(b.sortOrder || 9999);
+  });
+
+  const rows = [];
+  const now = new Date().toISOString();
+
+  sortedPkgs.forEach(function (pkg) {
+    const days = Array.isArray(pkg.itinerary)
+      ? pkg.itinerary.slice().sort(function (a, b) {
+          return Number(a.day || 0) - Number(b.day || 0);
+        })
+      : [];
+
+    days.forEach(function (d, idx) {
+      rows.push([
+        String(pkg.title || pkg.id || ""),
+        Number(d.day || idx + 1),
+        String(d.id || "day-" + (idx + 1)),
+        String(pkg.id || ""),
+        String(d.title || ""),
+        Array.isArray(d.images) ? d.images.join("\n") : String(d.images || ""),
+        Array.isArray(d.bullets) ? d.bullets.join("\n") : String(d.bullets || ""),
+        String(pkg.updatedAt || now)
+      ]);
+    });
+  });
+
+  overwriteSheetTable(SHEET_NAMES.PACKAGE_ITINERARY, rows);
 }
 
 function writeAboutSheet(about) {

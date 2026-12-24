@@ -530,11 +530,57 @@
   justify-content: flex-end;
 }
 
-/* ---------------- About Highlights Editor ---------------- */
-.highlights-editor-list {
+/* ---------------- About Highlights & Itinerary Day Editors ---------------- */
+.highlights-editor-list,
+.itinerary-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.itinerary-day-editor {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.itinerary-day-editor-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.itinerary-day-editor-top strong {
+  color: var(--primary);
+  font-size: 0.92rem;
+}
+
+.itinerary-day-editor-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.day-thumbs-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.day-thumbs-strip img {
+  width: 64px;
+  height: 44px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
 }
 
 .highlight-editor-row {

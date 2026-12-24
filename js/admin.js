@@ -21,7 +21,8 @@
     data: window.SiteAPI.getLocalData(),
     activeSection: "overview",
     galleryFilterAlbumId: "all",
-    aboutHighlightsDraft: []
+    aboutHighlightsDraft: [],
+    packageItineraryDraft: []
   };
 
   // ---------------- Boot ----------------
@@ -249,8 +250,22 @@
     document.getElementById("btn-cancel-package").addEventListener("click", closePackageEditor);
     document.getElementById("btn-cancel-package-2").addEventListener("click", closePackageEditor);
 
+    document.getElementById("btn-add-itinerary-day").addEventListener("click", () => {
+      syncPackageItineraryFromDom();
+      state.packageItineraryDraft.push({
+        id: generateId("day"),
+        day: state.packageItineraryDraft.length + 1,
+        title: "",
+        images: [],
+        bullets: []
+      });
+      renderPackageItineraryEditor();
+    });
+
     document.getElementById("package-form").addEventListener("submit", async (e) => {
       e.preventDefault();
+      syncPackageItineraryFromDom();
+
       const id = document.getElementById("pkg-id").value || generateId("pkg");
       const detailImages = document
         .getElementById("pkg-detail-images")
@@ -262,6 +277,16 @@
         .value.split("\n")
         .map((s) => s.trim())
         .filter(Boolean);
+
+      const itinerary = state.packageItineraryDraft
+        .filter((d) => d.title || d.images.length || d.bullets.length)
+        .map((d, idx) => ({
+          id: d.id || generateId("day"),
+          day: idx + 1,
+          title: d.title,
+          images: d.images,
+          bullets: d.bullets
+        }));
 
       const pkg = {
         id,
@@ -277,6 +302,7 @@
         fullDescription: document.getElementById("pkg-full-desc").value.trim(),
         highlights,
         inclusions: document.getElementById("pkg-inclusions").value.trim(),
+        itinerary,
         active: document.getElementById("pkg-active").checked,
         updatedAt: new Date().toISOString()
       };
@@ -328,6 +354,7 @@
                 ${pkg.location ? `<span>${escapeHtml(pkg.location)}</span>` : ""}
                 ${pkg.duration ? `<span>· ${escapeHtml(pkg.duration)}</span>` : ""}
                 ${pkg.price ? `<span>· <strong>${escapeHtml(pkg.price)}</strong></span>` : ""}
+                ${Array.isArray(pkg.itinerary) && pkg.itinerary.length ? `<span>· ${pkg.itinerary.length} day itinerary</span>` : ""}
               </div>
             </div>
             <div class="admin-item-actions">
@@ -405,8 +432,134 @@
     document.getElementById("pkg-inclusions").value = pkg ? pkg.inclusions || "" : "";
     document.getElementById("pkg-active").checked = pkg ? pkg.active !== false : true;
 
+    state.packageItineraryDraft =
+      pkg && Array.isArray(pkg.itinerary)
+        ? [...pkg.itinerary]
+            .sort((a, b) => Number(a.day || 0) - Number(b.day || 0))
+            .map((d, idx) => ({
+              id: d.id || generateId("day"),
+              day: idx + 1,
+              title: d.title || "",
+              images: Array.isArray(d.images) ? [...d.images] : [],
+              bullets: Array.isArray(d.bullets) ? [...d.bullets] : []
+            }))
+        : [];
+
+    renderPackageItineraryEditor();
     updatePkgCoverPreview();
     card.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function syncPackageItineraryFromDom() {
+    const cards = document.querySelectorAll("#pkg-itinerary-editor .itinerary-day-editor");
+    if (!cards.length) return;
+    state.packageItineraryDraft = Array.from(cards).map((card, idx) => ({
+      id: card.dataset.dayId || generateId("day"),
+      day: idx + 1,
+      title: card.querySelector("[data-day-title]").value.trim(),
+      images: card
+        .querySelector("[data-day-images]")
+        .value.split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      bullets: card
+        .querySelector("[data-day-bullets]")
+        .value.split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    }));
+  }
+
+  function renderPackageItineraryEditor() {
+    const container = document.getElementById("pkg-itinerary-editor");
+    if (!container) return;
+
+    if (!state.packageItineraryDraft.length) {
+      container.innerHTML = `<p class="muted" style="font-size:0.86rem;margin:4px 0;">No days added yet. Click "+ Add Day" to build a day-wise itinerary with photos and bullet points.</p>`;
+      return;
+    }
+
+    container.innerHTML = state.packageItineraryDraft
+      .map((day, idx) => {
+        const imgs = Array.isArray(day.images) ? day.images : [];
+        const bullets = Array.isArray(day.bullets) ? day.bullets : [];
+        return `
+          <div class="itinerary-day-editor" data-day-id="${escapeHtml(day.id)}">
+            <div class="itinerary-day-editor-top">
+              <strong>Day ${idx + 1}</strong>
+              <div class="itinerary-day-editor-actions">
+                <button type="button" class="btn btn-outline btn-sm" data-move-day="${idx}" data-dir="-1" ${idx === 0 ? "disabled" : ""} title="Move day up">&uarr;</button>
+                <button type="button" class="btn btn-outline btn-sm" data-move-day="${idx}" data-dir="1" ${idx === state.packageItineraryDraft.length - 1 ? "disabled" : ""} title="Move day down">&darr;</button>
+                <button type="button" class="btn btn-danger btn-sm" data-del-day="${idx}">Remove</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Day ${idx + 1} Title</label>
+              <input type="text" data-day-title value="${escapeHtml(day.title)}" placeholder="e.g. Arrival & Mountain Ridge Walk" />
+            </div>
+
+            <div class="field">
+              <label>Day ${idx + 1} Images (One URL or Google Drive share link per line)</label>
+              <textarea rows="2" data-day-images placeholder="Paste Google Drive link(s) or image URLs, one per line">${escapeHtml(imgs.join("\n"))}</textarea>
+              <div class="day-thumbs-strip" data-day-thumbs>
+                ${imgs
+                  .map(
+                    (url) =>
+                      `<img src="${escapeHtml(resolveImageUrl(url, 300))}" data-orig-src="${escapeHtml(url)}" alt="Day ${idx + 1} preview" onerror="window.__handleImgErr(this, this.dataset.origSrc)" />`
+                  )
+                  .join("")}
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Day ${idx + 1} Bullet Points (One bullet per line)</label>
+              <textarea rows="3" data-day-bullets placeholder="Morning trail walk through cedar forest&#10;Lunch overlooking the valley&#10;Overnight lodge stay">${escapeHtml(bullets.join("\n"))}</textarea>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    // Live thumbnail previews for day image textareas
+    container.querySelectorAll(".itinerary-day-editor").forEach((card) => {
+      const textarea = card.querySelector("[data-day-images]");
+      const strip = card.querySelector("[data-day-thumbs]");
+      textarea.addEventListener("input", () => {
+        const urls = textarea.value
+          .split("\n")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        strip.innerHTML = urls
+          .map(
+            (url) =>
+              `<img src="${escapeHtml(resolveImageUrl(url, 300))}" data-orig-src="${escapeHtml(url)}" alt="Preview" onerror="window.__handleImgErr(this, this.dataset.origSrc)" />`
+          )
+          .join("");
+      });
+    });
+
+    container.querySelectorAll("[data-del-day]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        syncPackageItineraryFromDom();
+        state.packageItineraryDraft.splice(Number(btn.dataset.delDay), 1);
+        renderPackageItineraryEditor();
+      });
+    });
+
+    container.querySelectorAll("[data-move-day]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        syncPackageItineraryFromDom();
+        const idx = Number(btn.dataset.moveDay);
+        const swap = idx + Number(btn.dataset.dir);
+        if (swap < 0 || swap >= state.packageItineraryDraft.length) return;
+        [state.packageItineraryDraft[idx], state.packageItineraryDraft[swap]] = [
+          state.packageItineraryDraft[swap],
+          state.packageItineraryDraft[idx]
+        ];
+        renderPackageItineraryEditor();
+      });
+    });
   }
 
   function closePackageEditor() {

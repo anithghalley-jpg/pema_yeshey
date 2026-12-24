@@ -38,6 +38,48 @@ window.DEFAULT_SITE_DATA = {
         "All trail snacks, farm-to-table dinners, and lodge transfers included"
       ],
       inclusions: "4 nights boutique mountain lodges, all breakfasts & dinners, certified local guide, ground transport, park permits",
+      itinerary: [
+        {
+          id: "day-1-1",
+          day: 1,
+          title: "Arrival & Cedar Forest Trailhead",
+          images: [
+            "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1000&q=80"
+          ],
+          bullets: [
+            "Morning pickup and scenic drive into the Northern Highlands base valley",
+            "Gentle 4 km acclimatization walk through fragrant old-growth cedar groves",
+            "Welcome mountain dinner and trip briefing by the fireplace"
+          ]
+        },
+        {
+          id: "day-1-2",
+          day: 2,
+          title: "Alpine Meadows & Mirror Tarn",
+          images: [
+            "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1000&q=80",
+            "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=1000&q=80"
+          ],
+          bullets: [
+            "Follow historic shepherd paths across wildflower meadows",
+            "Lakeside picnic beside Mirror Tarn with photography guidance",
+            "Overnight stay in a family-run stone alpine lodge"
+          ]
+        },
+        {
+          id: "day-1-3",
+          day: 3,
+          title: "Eagle's Crest Sunrise & Heritage Village",
+          images: [
+            "https://images.unsplash.com/photo-1454496522488-7a8e488e8606?auto=format&fit=crop&w=1000&q=80"
+          ],
+          bullets: [
+            "Early sunrise trek to Eagle's Crest panoramic viewpoint (2,850m)",
+            "Descend into a traditional stone village and visit an artisan bakery",
+            "Evening cultural tea tasting with local hosts"
+          ]
+        }
+      ],
       active: true,
       updatedAt: "2026-12-20T10:00:00Z"
     },
@@ -63,6 +105,35 @@ window.DEFAULT_SITE_DATA = {
         "Optional wild swimming stops in sheltered turquoise bays"
       ],
       inclusions: "2 nights seaside guesthouse, kayak & safety gear, daily breakfast, 1 vineyard tasting dinner, local guide",
+      itinerary: [
+        {
+          id: "day-2-1",
+          day: 1,
+          title: "Old Lighthouse Trail & Cliff Sunset",
+          images: [
+            "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1000&q=80"
+          ],
+          bullets: [
+            "Check into your seaside guesthouse overlooking Azure Bay",
+            "Golden-hour guided hike along the limestone cliffs to the Old Lighthouse",
+            "Fresh coastal seafood dinner by the harbor"
+          ]
+        },
+        {
+          id: "day-2-2",
+          day: 2,
+          title: "Sea Caves Kayaking & Vineyard Tasting",
+          images: [
+            "https://images.unsplash.com/photo-1519046904884-53103b34b206?auto=format&fit=crop&w=1000&q=80",
+            "https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?auto=format&fit=crop&w=1000&q=80"
+          ],
+          bullets: [
+            "Guided morning kayak paddle through glowing sea arches and coves",
+            "Optional swim stop in a sheltered turquoise lagoon",
+            "Sunset tasting dinner at a family cliffside vineyard"
+          ]
+        }
+      ],
       active: true,
       updatedAt: "2026-12-21T12:30:00Z"
     },
@@ -88,6 +159,34 @@ window.DEFAULT_SITE_DATA = {
         "Evening stargazing session in the high desert plateau"
       ],
       inclusions: "6 nights heritage boutique stays, private vehicle & driver, lead cultural guide, entry fees, daily breakfast & 4 dinners",
+      itinerary: [
+        {
+          id: "day-3-1",
+          day: 1,
+          title: "Bazaars & 14th-Century Monasteries",
+          images: [
+            "https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=1000&q=80"
+          ],
+          bullets: [
+            "Private morning visit to hillside stone monasteries before crowds arrive",
+            "Guided walk through spice markets and historic caravan courtyards",
+            "Evening traditional cooking workshop with a local host family"
+          ]
+        },
+        {
+          id: "day-3-2",
+          day: 2,
+          title: "High Passes & Stargazing Plateau",
+          images: [
+            "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1000&q=80"
+          ],
+          bullets: [
+            "Scenic valley drive across three historic mountain passes",
+            "Tea and weaving demonstration with master village artisans",
+            "Guided night-sky stargazing on the high desert plateau"
+          ]
+        }
+      ],
       active: true,
       updatedAt: "2026-12-22T09:15:00Z"
     },
@@ -112,6 +211,34 @@ window.DEFAULT_SITE_DATA = {
         "Beginner-friendly pace suitable for all fitness levels"
       ],
       inclusions: "1 night forest eco-cabin, all meals, naturalist guide, reserve conservation fee",
+      itinerary: [
+        {
+          id: "day-4-1",
+          day: 1,
+          title: "Rainforest Walk & Twin Veil Waterfalls",
+          images: [
+            "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=1000&q=80",
+            "https://images.unsplash.com/photo-1433086966358-54859d0ed716?auto=format&fit=crop&w=1000&q=80"
+          ],
+          bullets: [
+            "Naturalist-led walk beneath mossy giant cedars and tree ferns",
+            "Riverside picnic lunch beside the Twin Veil Waterfalls",
+            "Relaxing evening in a private forest eco-cabin"
+          ]
+        },
+        {
+          id: "day-4-2",
+          day: 2,
+          title: "Dawn Birdwatching & Sanctuary Ridge",
+          images: [
+            "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=1000&q=80"
+          ],
+          bullets: [
+            "Early morning herbal tea and birdwatching from the cabin deck",
+            "Short panoramic trail walk before comfortable return transfer"
+          ]
+        }
+      ],
       active: true,
       updatedAt: "2026-12-23T08:00:00Z"
     }

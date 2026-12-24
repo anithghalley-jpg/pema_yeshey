@@ -51,6 +51,7 @@ Then open:
 ### Auto-Created Google Sheets Tabs
 Each section automatically creates and maintains its own cleanly sorted, formatted worksheet tab:
 - `Packages` — Sorted by `sortOrder`
+- `PackageItinerary` — Day-wise itinerary rows sorted by package and `dayNumber` (day title, images, bullet points)
 - `About` — Guide profile fields (`Profile`) and highlight cards (`Highlight`)
 - `Albums` — Sorted by `sortOrder`
 - `Gallery` — Sorted by `albumTitle` and `sortOrder` (stores both original Google Drive link and converted display URL)

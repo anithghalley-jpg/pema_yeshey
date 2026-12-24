@@ -153,19 +153,23 @@
               <span>Sorted by <code>sortOrder</code> — title, location, duration, price, badge, images, descriptions, highlights, inclusions, active</span>
             </div>
             <div class="sheet-tab-info">
-              <strong>2. About</strong>
+              <strong>2. PackageItinerary</strong>
+              <span>Sorted by package &amp; <code>dayNumber</code> — day title, day images (Google Drive links), and day bullet points</span>
+            </div>
+            <div class="sheet-tab-info">
+              <strong>3. About</strong>
               <span>Guide profile fields (name, title, photo, bio, experience, languages, certifications) + Highlight rows</span>
             </div>
             <div class="sheet-tab-info">
-              <strong>3. Albums</strong>
+              <strong>4. Albums</strong>
               <span>Sorted by <code>sortOrder</code> — album ID, title, location, date, description, cover image</span>
             </div>
             <div class="sheet-tab-info">
-              <strong>4. Gallery</strong>
+              <strong>5. Gallery</strong>
               <span>Sorted by album &amp; <code>sortOrder</code> — photo title, caption, original Google Drive link, direct display URL</span>
             </div>
             <div class="sheet-tab-info">
-              <strong>5. Settings</strong>
+              <strong>6. Settings</strong>
               <span>Site branding, tagline, contact email, phone, WhatsApp, and footer note</span>
             </div>
           </div>
@@ -255,6 +259,17 @@
             <div class="field field-full">
               <label for="pkg-inclusions">What's Included</label>
               <input type="text" id="pkg-inclusions" placeholder="e.g. 4 nights lodges, daily meals, certified local guide" />
+            </div>
+
+            <div class="field field-full">
+              <div class="sub-header">
+                <div>
+                  <label style="margin:0;">Day-Wise Itinerary (Images &amp; Bullet Points per Day)</label>
+                  <small class="muted" style="display:block;">Shown when the visitor clicks "View Day-Wise Itinerary" inside this package.</small>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-add-itinerary-day">+ Add Day</button>
+              </div>
+              <div id="pkg-itinerary-editor" class="itinerary-editor-list"></div>
             </div>
 
             <div class="field field-full">

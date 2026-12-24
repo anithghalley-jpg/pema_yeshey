@@ -51,6 +51,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html {
   scroll-behavior: smooth;
 }
@@ -737,6 +741,214 @@ p {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+/* ---------------- Day-Wise Itinerary Action Bar & Timeline ---------------- */
+.itinerary-action-bar {
+  margin-top: 24px;
+  padding: 16px 20px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.itinerary-action-bar strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  color: var(--ink);
+}
+
+.itinerary-action-bar span {
+  font-size: 0.86rem;
+}
+
+.itinerary-drawer {
+  margin-top: 20px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+  animation: expandFade 0.25s ease;
+}
+
+.itinerary-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.itinerary-drawer-header h4 {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  color: var(--ink);
+  margin: 0;
+}
+
+.itinerary-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.itinerary-day-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+.itinerary-day-card.has-media {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-items: stretch;
+}
+
+.itinerary-day-card.has-media.is-reversed {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+}
+
+.itinerary-day-media {
+  background: var(--bg-subtle);
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.itinerary-day-card.has-media.is-reversed .itinerary-day-media {
+  order: 2;
+}
+
+.itinerary-day-card.has-media.is-reversed .itinerary-day-content {
+  order: 1;
+}
+
+.itinerary-day-content {
+  padding: 24px 26px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.itinerary-day-card.no-media {
+  border-left: 4px solid var(--primary);
+}
+
+.itinerary-day-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.day-badge {
+  display: inline-flex;
+  align-items: center;
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+}
+
+.itinerary-day-head h5 {
+  font-family: var(--font-display);
+  font-size: 1.24rem;
+  margin: 0;
+  color: var(--ink);
+}
+
+.itinerary-day-images {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  gap: 10px;
+}
+
+.itinerary-day-images--single {
+  grid-template-columns: 1fr;
+}
+
+.itinerary-day-images--single .itinerary-img-btn {
+  aspect-ratio: 4 / 3;
+  height: 100%;
+  min-height: 220px;
+}
+
+.itinerary-day-images--multi {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.itinerary-day-images--multi .itinerary-img-btn.is-lead {
+  grid-column: 1 / -1;
+  aspect-ratio: 16 / 9;
+}
+
+.itinerary-img-btn {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  padding: 0;
+  background: var(--bg-subtle);
+  cursor: pointer;
+}
+
+.itinerary-img-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.35s ease;
+}
+
+.itinerary-img-btn:hover img {
+  transform: scale(1.05);
+}
+
+.itinerary-bullets {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+  color: var(--ink-muted);
+  font-size: 0.94rem;
+}
+
+.itinerary-bullets li::marker {
+  color: var(--accent);
+}
+
+@media (max-width: 760px) {
+  .itinerary-day-card.has-media,
+  .itinerary-day-card.has-media.is-reversed {
+    grid-template-columns: 1fr;
+  }
+
+  .itinerary-day-card.has-media.is-reversed .itinerary-day-media {
+    order: 1;
+  }
+
+  .itinerary-day-card.has-media.is-reversed .itinerary-day-content {
+    order: 2;
+  }
+
+  .itinerary-day-content {
+    padding: 18px 18px 20px;
+  }
 }
 
 /* ---------------- About Guide Section ---------------- */
