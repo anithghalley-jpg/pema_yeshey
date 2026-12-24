@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Panel — TerraTrail Expeditions</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/styles.css" />
+  <link rel="stylesheet" href="../css/admin.css" />
+</head>
+<body class="admin-body">
+  <!-- LOGIN VIEW -->
+  <section id="login-screen" class="login-screen">
+    <div class="login-card">
+      <div class="login-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 19L9 7l4.5 7.5L16.5 11 21 19H3z"/>
+          </svg>
+        </span>
+        <div>
+          <h1>Admin Panel</h1>
+          <p class="muted" style="margin:0;font-size:0.88rem;">Manage Packages, Guide About &amp; Photo Gallery</p>
+        </div>
+      </div>
+
+      <form id="login-form" class="form-stack" autocomplete="on">
+        <div class="field">
+          <label for="login-username">Username</label>
+          <input type="text" id="login-username" name="username" required placeholder="Enter username" autocomplete="username" />
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" name="password" required placeholder="Enter password" autocomplete="current-password" />
+        </div>
+        <p id="login-error" class="form-error" hidden></p>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Sign In to Admin</button>
+      </form>
+
+      <div class="login-hint">
+        <strong>Default Credentials:</strong> Username <code>admin</code> · Password <code>password123</code><br />
+        <span class="muted">You can change these after signing in under Settings.</span>
+      </div>
+
+      <div class="login-footer">
+        <a href="../index.html" class="muted">&larr; Back to Visitor Website</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ADMIN DASHBOARD SHELL -->
+  <div id="admin-app" class="admin-shell" hidden>
+    <!-- Mobile Top Bar -->
+    <header class="admin-mobile-bar">
+      <button type="button" id="mobile-menu-btn" class="icon-btn" aria-label="Open menu">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
+      <strong class="mobile-title" id="mobile-section-title">Overview</strong>
+      <a href="../index.html" target="_blank" class="btn btn-outline btn-sm">View Site</a>
+    </header>
+
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <!-- Sidebar -->
+    <aside id="admin-sidebar" class="admin-sidebar" aria-label="Admin navigation">
+      <div class="sidebar-header">
+        <div class="brand">
+          <span class="brand-mark" style="width:36px;height:36px;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 19L9 7l4.5 7.5L16.5 11 21 19H3z"/></svg>
+          </span>
+          <div class="brand-text">
+            <strong id="sidebar-site-name" style="font-size:1rem;">TerraTrail</strong>
+            <small>Admin Dashboard</small>
+          </div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button type="button" class="sidebar-link is-active" data-section="overview">
+          <span>Overview</span>
+        </button>
+        <button type="button" class="sidebar-link" data-section="packages">
+          <span>Packages</span>
+          <span class="badge-count" id="nav-count-packages">0</span>
+        </button>
+        <button type="button" class="sidebar-link" data-section="about">
+          <span>About Guide</span>
+        </button>
+        <button type="button" class="sidebar-link" data-section="gallery">
+          <span>Gallery &amp; Albums</span>
+          <span class="badge-count" id="nav-count-gallery">0</span>
+        </button>
+        <button type="button" class="sidebar-link" data-section="settings">
+          <span>Google Sheets &amp; Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="sync-status-pill" class="sync-pill sync-pill--local">Local Demo Mode</div>
+        <div class="sidebar-actions">
+          <a href="../index.html" target="_blank" class="btn btn-outline btn-sm" style="flex:1;">Open Site</a>
+          <button type="button" id="logout-btn" class="btn btn-danger btn-sm">Logout</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="admin-main">
+      <!-- SECTION: OVERVIEW -->
+      <section id="section-overview" class="admin-section is-active">
+        <div class="admin-page-header">
+          <div>
+            <h2>Dashboard Overview</h2>
+            <p class="muted">Manage everything displayed on the visitor website and keep Google Sheets synced.</p>
+          </div>
+          <div class="header-action-row">
+            <button type="button" class="btn btn-outline btn-sm" id="btn-pull-sheets">Pull from Sheets</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-push-sheets">Sync All to Sheets</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">Active Packages</span>
+            <strong id="kpi-packages">0</strong>
+            <button type="button" class="link-btn" data-jump-section="packages">Manage packages &rarr;</button>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Photo Albums</span>
+            <strong id="kpi-albums">0</strong>
+            <button type="button" class="link-btn" data-jump-section="gallery">Manage albums &rarr;</button>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Gallery Photos</span>
+            <strong id="kpi-photos">0</strong>
+            <button type="button" class="link-btn" data-jump-section="gallery">Add Drive links &rarr;</button>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Database Mode</span>
+            <strong id="kpi-db-mode" style="font-size:1.15rem;">Local</strong>
+            <button type="button" class="link-btn" data-jump-section="settings">Configure Sheets &rarr;</button>
+          </div>
+        </div>
+
+        <div class="admin-card">
+          <h3>Google Sheets Structure (Sorted Tables per Tab)</h3>
+          <p class="muted">When connected via Apps Script (<code>google-apps-script/Code.gs</code>), each section is automatically stored in its own clean, formatted, sorted worksheet tab:</p>
+          <div class="sheet-tabs-grid">
+            <div class="sheet-tab-info">
+              <strong>1. Packages</strong>
+              <span>Sorted by <code>sortOrder</code> — title, location, duration, price, badge, images, descriptions, highlights, inclusions, active</span>
+            </div>
+            <div class="sheet-tab-info">
+              <strong>2. About</strong>
+              <span>Guide profile fields (name, title, photo, bio, experience, languages, certifications) + Highlight rows</span>
+            </div>
+            <div class="sheet-tab-info">
+              <strong>3. Albums</strong>
+              <span>Sorted by <code>sortOrder</code> — album ID, title, location, date, description, cover image</span>
+            </div>
+            <div class="sheet-tab-info">
+              <strong>4. Gallery</strong>
+              <span>Sorted by album &amp; <code>sortOrder</code> — photo title, caption, original Google Drive link, direct display URL</span>
+            </div>
+            <div class="sheet-tab-info">
+              <strong>5. Settings</strong>
+              <span>Site branding, tagline, contact email, phone, WhatsApp, and footer note</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION: PACKAGES -->
+      <section id="section-packages" class="admin-section" hidden>
+        <div class="admin-page-header">
+          <div>
+            <h2>Travel Packages</h2>
+            <p class="muted">Add, edit, reorder, or remove packages displayed on the visitor homepage.</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-new-package">+ Add New Package</button>
+        </div>
+
+        <div id="packages-admin-list" class="admin-list"></div>
+
+        <!-- Package Editor Form Card -->
+        <div id="package-editor-card" class="admin-card editor-card" hidden>
+          <div class="editor-header">
+            <h3 id="package-editor-title">Add Package</h3>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-cancel-package">Cancel</button>
+          </div>
+
+          <form id="package-form" class="form-grid">
+            <input type="hidden" id="pkg-id" />
+
+            <div class="field">
+              <label for="pkg-title">Package Title *</label>
+              <input type="text" id="pkg-title" required placeholder="e.g. Emerald Valley & Ridge Traverse" />
+            </div>
+
+            <div class="field">
+              <label for="pkg-location">Location / Region</label>
+              <input type="text" id="pkg-location" placeholder="e.g. Northern Highlands" />
+            </div>
+
+            <div class="field">
+              <label for="pkg-duration">Duration</label>
+              <input type="text" id="pkg-duration" placeholder="e.g. 5 Days / 4 Nights" />
+            </div>
+
+            <div class="field">
+              <label for="pkg-price">Price</label>
+              <input type="text" id="pkg-price" placeholder="e.g. $890" />
+            </div>
+
+            <div class="field">
+              <label for="pkg-badge">Badge Label</label>
+              <input type="text" id="pkg-badge" placeholder="e.g. Most Popular" />
+            </div>
+
+            <div class="field">
+              <label for="pkg-order">Sort Order</label>
+              <input type="number" id="pkg-order" min="1" value="1" />
+            </div>
+
+            <div class="field field-full">
+              <label for="pkg-cover">Cover Image URL (Supports Google Drive share links)</label>
+              <div class="url-preview-row">
+                <input type="url" id="pkg-cover" placeholder="https://drive.google.com/file/d/.../view?usp=sharing or image URL" />
+                <img id="pkg-cover-preview" class="thumb-preview" alt="Cover preview" />
+              </div>
+            </div>
+
+            <div class="field field-full">
+              <label for="pkg-detail-images">Additional Detail Images (One URL or Google Drive link per line)</label>
+              <textarea id="pkg-detail-images" rows="3" placeholder="Paste additional image URLs or Google Drive links, one per line"></textarea>
+            </div>
+
+            <div class="field field-full">
+              <label for="pkg-short-desc">Short Card Summary *</label>
+              <textarea id="pkg-short-desc" rows="2" required placeholder="Brief summary displayed on the homepage card"></textarea>
+            </div>
+
+            <div class="field field-full">
+              <label for="pkg-full-desc">Expanded Full Description</label>
+              <textarea id="pkg-full-desc" rows="5" placeholder="Detailed description shown when the visitor clicks to expand the package"></textarea>
+            </div>
+
+            <div class="field field-full">
+              <label for="pkg-highlights">Highlights / Itinerary Bullets (One per line)</label>
+              <textarea id="pkg-highlights" rows="4" placeholder="Guided sunrise hike...&#10;Private village visit..."></textarea>
+            </div>
+
+            <div class="field field-full">
+              <label for="pkg-inclusions">What's Included</label>
+              <input type="text" id="pkg-inclusions" placeholder="e.g. 4 nights lodges, daily meals, certified local guide" />
+            </div>
+
+            <div class="field field-full">
+              <label class="checkbox-row">
+                <input type="checkbox" id="pkg-active" checked />
+                <span>Visible to visitors on homepage</span>
+              </label>
+            </div>
+
+            <div class="field field-full form-actions">
+              <button type="submit" class="btn btn-primary">Save Package</button>
+              <button type="button" class="btn btn-outline" id="btn-cancel-package-2">Cancel</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- SECTION: ABOUT GUIDE -->
+      <section id="section-about" class="admin-section" hidden>
+        <div class="admin-page-header">
+          <div>
+            <h2>About the Guide</h2>
+            <p class="muted">Edit guide portrait, biography, experience, certifications, and highlight cards.</p>
+          </div>
+        </div>
+
+        <form id="about-form" class="admin-card form-grid">
+          <div class="field">
+            <label for="about-name">Guide Name *</label>
+            <input type="text" id="about-name" required />
+          </div>
+
+          <div class="field">
+            <label for="about-title">Title / Role</label>
+            <input type="text" id="about-title" placeholder="e.g. Founder & Certified Lead Guide" />
+          </div>
+
+          <div class="field field-full">
+            <label for="about-photo">Guide Photo URL (Supports Google Drive share links)</label>
+            <div class="url-preview-row">
+              <input type="url" id="about-photo" placeholder="https://drive.google.com/file/d/.../view" />
+              <img id="about-photo-preview" class="thumb-preview" alt="Guide photo preview" />
+            </div>
+          </div>
+
+          <div class="field field-full">
+            <label for="about-tagline">Short Headline / Tagline</label>
+            <input type="text" id="about-tagline" />
+          </div>
+
+          <div class="field">
+            <label for="about-experience">Experience</label>
+            <input type="text" id="about-experience" placeholder="e.g. 12+ Years" />
+          </div>
+
+          <div class="field">
+            <label for="about-tours">Trips Completed</label>
+            <input type="text" id="about-tours" placeholder="e.g. 350+ Trips" />
+          </div>
+
+          <div class="field">
+            <label for="about-languages">Languages</label>
+            <input type="text" id="about-languages" placeholder="e.g. English, Hindi, Spanish" />
+          </div>
+
+          <div class="field">
+            <label for="about-location">Base Location</label>
+            <input type="text" id="about-location" placeholder="e.g. Northern Highlands" />
+          </div>
+
+          <div class="field field-full">
+            <label for="about-certifications">Certifications &amp; Training</label>
+            <input type="text" id="about-certifications" />
+          </div>
+
+          <div class="field field-full">
+            <label for="about-bio">Full Guide Biography</label>
+            <textarea id="about-bio" rows="6"></textarea>
+          </div>
+
+          <div class="field field-full">
+            <div class="sub-header">
+              <label style="margin:0;">Guide Highlight Cards</label>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-add-about-highlight">+ Add Highlight Card</button>
+            </div>
+            <div id="about-highlights-editor" class="highlights-editor-list"></div>
+          </div>
+
+          <div class="field field-full form-actions">
+            <button type="submit" class="btn btn-primary">Save About Details</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- SECTION: GALLERY & ALBUMS -->
+      <section id="section-gallery" class="admin-section" hidden>
+        <div class="admin-page-header">
+          <div>
+            <h2>Gallery &amp; Albums</h2>
+            <p class="muted">Create albums and add photos via Google Drive share links (automatically converted for web display).</p>
+          </div>
+          <div class="header-action-row">
+            <button type="button" class="btn btn-outline" id="btn-new-album">+ Create Album</button>
+            <button type="button" class="btn btn-primary" id="btn-new-photo">+ Add Photo</button>
+          </div>
+        </div>
+
+        <!-- Album Form -->
+        <div id="album-editor-card" class="admin-card editor-card" hidden>
+          <div class="editor-header">
+            <h3 id="album-editor-title">Create Album</h3>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-cancel-album">Cancel</button>
+          </div>
+          <form id="album-form" class="form-grid">
+            <input type="hidden" id="alb-id" />
+            <div class="field">
+              <label for="alb-title">Album Name *</label>
+              <input type="text" id="alb-title" required placeholder="e.g. Autumn Himalayan Trek" />
+            </div>
+            <div class="field">
+              <label for="alb-location">Location</label>
+              <input type="text" id="alb-location" placeholder="e.g. Northern Highlands" />
+            </div>
+            <div class="field">
+              <label for="alb-date">Date / Season</label>
+              <input type="text" id="alb-date" placeholder="e.g. Autumn 2026" />
+            </div>
+            <div class="field">
+              <label for="alb-order">Sort Order</label>
+              <input type="number" id="alb-order" min="1" value="1" />
+            </div>
+            <div class="field field-full">
+              <label for="alb-cover">Album Cover URL (Google Drive link or direct URL — optional, defaults to 1st photo)</label>
+              <div class="url-preview-row">
+                <input type="url" id="alb-cover" placeholder="https://drive.google.com/file/d/.../view?usp=sharing" />
+                <img id="alb-cover-preview" class="thumb-preview" alt="Album cover preview" />
+              </div>
+            </div>
+            <div class="field field-full">
+              <label for="alb-desc">Album Description</label>
+              <textarea id="alb-desc" rows="2"></textarea>
+            </div>
+            <div class="field field-full form-actions">
+              <button type="submit" class="btn btn-primary">Save Album</button>
+              <button type="button" class="btn btn-outline" id="btn-cancel-album-2">Cancel</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Photo Form (Single + Bulk Google Drive Links) -->
+        <div id="photo-editor-card" class="admin-card editor-card" hidden>
+          <div class="editor-header">
+            <h3 id="photo-editor-title">Add Photo from Google Drive</h3>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-cancel-photo">Cancel</button>
+          </div>
+          <form id="photo-form" class="form-grid">
+            <input type="hidden" id="photo-id" />
+            <div class="field">
+              <label for="photo-album">Album *</label>
+              <select id="photo-album" required></select>
+            </div>
+            <div class="field">
+              <label for="photo-order">Sort Order</label>
+              <input type="number" id="photo-order" min="1" value="1" />
+            </div>
+            <div class="field field-full">
+              <label for="photo-url">Google Drive Image Link (or standard Image URL) *</label>
+              <div class="url-preview-row">
+                <input type="url" id="photo-url" required placeholder="https://drive.google.com/file/d/FILE_ID/view?usp=sharing" />
+                <img id="photo-url-preview" class="thumb-preview" alt="Photo preview" />
+              </div>
+              <small class="muted">Tip: Set your Google Drive file/folder sharing to <strong>"Anyone with the link &rarr; Viewer"</strong> so visitors can see the image.</small>
+            </div>
+            <div class="field">
+              <label for="photo-title">Photo Title</label>
+              <input type="text" id="photo-title" placeholder="e.g. Sunrise over the Valley" />
+            </div>
+            <div class="field">
+              <label for="photo-caption">Caption</label>
+              <input type="text" id="photo-caption" placeholder="Short caption for the lightbox" />
+            </div>
+            <div class="field field-full form-actions">
+              <button type="submit" class="btn btn-primary">Save Photo</button>
+              <button type="button" class="btn btn-outline" id="btn-cancel-photo-2">Cancel</button>
+            </div>
+          </form>
+
+          <!-- Bulk Add Google Drive Links -->
+          <div id="bulk-photo-box" class="bulk-box">
+            <h4>Or Bulk-Add Multiple Google Drive Links to an Album</h4>
+            <div class="form-grid">
+              <div class="field">
+                <label for="bulk-album">Target Album</label>
+                <select id="bulk-album"></select>
+              </div>
+              <div class="field field-full">
+                <label for="bulk-urls">Paste Google Drive Links (one per line)</label>
+                <textarea id="bulk-urls" rows="3" placeholder="https://drive.google.com/file/d/abc123.../view?usp=sharing&#10;https://drive.google.com/file/d/def456.../view?usp=sharing"></textarea>
+              </div>
+              <div class="field field-full">
+                <button type="button" class="btn btn-accent btn-sm" id="btn-bulk-add-photos">Add All Links to Album</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Albums Table/Cards -->
+        <div class="admin-card">
+          <h3>Albums</h3>
+          <div id="albums-admin-list" class="admin-list"></div>
+        </div>
+
+        <!-- Photos List -->
+        <div class="admin-card">
+          <div class="sub-header" style="margin-bottom:16px;">
+            <h3 style="margin:0;">Gallery Photos</h3>
+            <select id="admin-gallery-filter" class="inline-select" aria-label="Filter photos by album"></select>
+          </div>
+          <div id="photos-admin-grid" class="admin-photos-grid"></div>
+        </div>
+      </section>
+
+      <!-- SECTION: GOOGLE SHEETS & SETTINGS -->
+      <section id="section-settings" class="admin-section" hidden>
+        <div class="admin-page-header">
+          <div>
+            <h2>Google Sheets &amp; Site Settings</h2>
+            <p class="muted">Connect your Google Sheets Apps Script backend, update branding, or change admin credentials.</p>
+          </div>
+        </div>
+
+        <!-- Google Sheets Connection -->
+        <div class="admin-card">
+          <h3>1. Google Sheets (Apps Script Web App) Connection</h3>
+          <p class="muted">Deploy <code>google-apps-script/Code.gs</code> in your Google Sheet as a Web App (Execute as: <strong>Me</strong>, Who has access: <strong>Anyone</strong>), then paste the Web App URL below. Also paste it in <code>js/config.js</code> so all visitors load your sheet automatically.</p>
+
+          <form id="sheets-config-form" class="form-grid">
+            <div class="field field-full">
+              <label for="cfg-script-url">Google Apps Script Web App URL</label>
+              <input type="url" id="cfg-script-url" placeholder="https://script.google.com/macros/s/AKfycb.../exec" />
+            </div>
+            <div class="field field-full">
+              <label for="cfg-api-secret">API Secret Token (Optional — must match API_SECRET in Code.gs)</label>
+              <input type="text" id="cfg-api-secret" placeholder="Leave blank if not set in Code.gs" />
+            </div>
+            <div class="field field-full form-actions">
+              <button type="submit" class="btn btn-primary">Save &amp; Test Connection</button>
+              <button type="button" class="btn btn-outline" id="btn-settings-pull">Pull from Google Sheets</button>
+              <button type="button" class="btn btn-accent" id="btn-settings-push">Push All Local Data to Sheets</button>
+              <button type="button" class="btn btn-danger" id="btn-reset-demo">Reset Dummy Data</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Site Branding & Contact -->
+        <div class="admin-card">
+          <h3>2. Website Branding &amp; Contact Info</h3>
+          <form id="site-settings-form" class="form-grid">
+            <div class="field">
+              <label for="set-site-name">Site Name</label>
+              <input type="text" id="set-site-name" required />
+            </div>
+            <div class="field">
+              <label for="set-site-tagline">Site Tagline</label>
+              <input type="text" id="set-site-tagline" />
+            </div>
+            <div class="field">
+              <label for="set-email">Contact Email</label>
+              <input type="email" id="set-email" />
+            </div>
+            <div class="field">
+              <label for="set-phone">Phone Number</label>
+              <input type="text" id="set-phone" />
+            </div>
+            <div class="field">
+              <label for="set-whatsapp">WhatsApp Number (digits with country code)</label>
+              <input type="text" id="set-whatsapp" placeholder="e.g. 15552348910" />
+            </div>
+            <div class="field field-full">
+              <label for="set-footer">Footer Note</label>
+              <input type="text" id="set-footer" />
+            </div>
+            <div class="field field-full form-actions">
+              <button type="submit" class="btn btn-primary">Save Site Settings</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Admin Credentials -->
+        <div class="admin-card">
+          <h3>3. Admin Login Credentials</h3>
+          <p class="muted">Update the username and password used to unlock <code>/admin</code> in this browser (and update defaults in <code>js/config.js</code> for permanent deployments).</p>
+          <form id="creds-form" class="form-grid">
+            <div class="field">
+              <label for="cred-username">Admin Username *</label>
+              <input type="text" id="cred-username" required />
+            </div>
+            <div class="field">
+              <label for="cred-password">New Password *</label>
+              <input type="password" id="cred-password" required minlength="4" placeholder="Enter new password" />
+            </div>
+            <div class="field field-full form-actions">
+              <button type="submit" class="btn btn-primary">Update Login Credentials</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Scripts -->
+  <script src="../js/config.js"></script>
+  <script src="../js/default-data.js"></script>
+  <script src="../js/utils.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/admin.js"></script>
+</body>
+</html>

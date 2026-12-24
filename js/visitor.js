@@ -1,0 +1,688 @@
+/**
+ * Visitor Frontend Application
+ * -----------------------------------------------------------
+ * Renders Packages (with expandable detail cards), About Guide,
+ * and Gallery (Albums + Google Drive images + Lightbox) from
+ * Google Sheets via Apps Script (or local/dummy data fallback).
+ */
+(function () {
+  const { resolveImageUrl, handleImageError, escapeHtml, formatMultiline, sortByOrder } = window.SiteUtils;
+
+  const state = {
+    data: window.SiteAPI.getLocalData(),
+    activeTab: "packages",
+    expandedPackageId: null,
+    searchQuery: "",
+    selectedAlbumId: "all_albums_overview", // "all_albums_overview" | "all_photos" | <albumId>
+    lightboxItems: [],
+    lightboxIndex: 0
+  };
+
+  // Expose image error handler globally for inline onerror handlers
+  window.__handleImgErr = handleImageError;
+
+  // ---------------- Initialization ----------------
+  async function init() {
+    // Support hash shortcut #/admin -> ./admin/
+    if (window.location.hash === "#/admin" || window.location.hash === "#admin") {
+      window.location.href = "./admin/index.html";
+      return;
+    }
+
+    bindNavigation();
+    bindSearch();
+    bindLightbox();
+
+    // Render immediately from cached/dummy data for zero-latency startup
+    renderAll();
+
+    // Restore tab from hash if present
+    applyHashTab();
+    window.addEventListener("hashchange", applyHashTab);
+
+    // Fetch fresh data from Google Sheets if configured
+    if (window.SiteAPI.getScriptUrl()) {
+      const loader = document.getElementById("loading-banner");
+      if (loader) loader.hidden = false;
+      const result = await window.SiteAPI.loadAllData({ preferRemote: true });
+      if (loader) loader.hidden = true;
+      state.data = result.data;
+      renderAll();
+    }
+  }
+
+  function applyHashTab() {
+    const hash = window.location.hash.replace("#", "").trim().toLowerCase();
+    if (hash === "about" || hash === "gallery" || hash === "packages") {
+      switchTab(hash, false);
+    }
+  }
+
+  // ---------------- Navigation ----------------
+  function bindNavigation() {
+    document.querySelectorAll(".nav-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        switchTab(btn.dataset.tab, true);
+      });
+    });
+
+    document.querySelectorAll("[data-jump-tab]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.preventDefault();
+        switchTab(el.dataset.jumpTab, true);
+      });
+    });
+
+    const brandLink = document.getElementById("brand-link");
+    if (brandLink) {
+      brandLink.addEventListener("click", (e) => {
+        e.preventDefault();
+        switchTab("packages", true);
+      });
+    }
+
+    const backBtn = document.getElementById("back-to-albums-btn");
+    if (backBtn) {
+      backBtn.addEventListener("click", () => {
+        state.selectedAlbumId = "all_albums_overview";
+        renderGallery();
+      });
+    }
+  }
+
+  function switchTab(tabName, updateHash = true) {
+    state.activeTab = tabName;
+
+    document.querySelectorAll(".nav-tab").forEach((btn) => {
+      const active = btn.dataset.tab === tabName;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+
+    document.querySelectorAll(".tab-panel").forEach((panel) => {
+      const active = panel.id === `tab-${tabName}`;
+      panel.classList.toggle("is-active", active);
+      panel.hidden = !active;
+    });
+
+    if (updateHash) {
+      history.replaceState(null, "", `#${tabName}`);
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function bindSearch() {
+    const searchInput = document.getElementById("package-search");
+    if (!searchInput) return;
+    searchInput.addEventListener("input", (e) => {
+      state.searchQuery = e.target.value.trim().toLowerCase();
+      renderPackages();
+    });
+  }
+
+  // ---------------- Render All ----------------
+  function renderAll() {
+    renderSiteBranding();
+    renderPackages();
+    renderAbout();
+    renderGallery();
+  }
+
+  function renderSiteBranding() {
+    const { settings, packages, about, albums } = state.data;
+    const siteName = settings.siteName || "TerraTrail Expeditions";
+    document.title = `${siteName} — Guided Travel Packages`;
+
+    const setText = (id, value) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = value;
+    };
+
+    setText("header-site-name", siteName);
+    setText("header-site-tagline", settings.siteTagline || "");
+    setText("footer-site-name", siteName);
+    setText("footer-note", settings.footerNote || "");
+
+    const activePackagesCount = packages.filter((p) => p.active !== false).length;
+    setText("stat-packages", String(activePackagesCount));
+    setText("stat-experience", about.experienceYears || "10+ Years");
+    setText("stat-albums", String(albums.length));
+
+    const contactEl = document.getElementById("footer-contact");
+    if (contactEl) {
+      const lines = [];
+      if (settings.contactEmail) {
+        lines.push(`<a href="mailto:${escapeHtml(settings.contactEmail)}">${escapeHtml(settings.contactEmail)}</a>`);
+      }
+      if (settings.contactPhone) {
+        lines.push(`<a href="tel:${escapeHtml(settings.contactPhone)}">${escapeHtml(settings.contactPhone)}</a>`);
+      }
+      if (about.location) {
+        lines.push(`<span>${escapeHtml(about.location)}</span>`);
+      }
+      contactEl.innerHTML = lines.join("");
+    }
+  }
+
+  // ---------------- Packages Rendering & Expansion ----------------
+  function renderPackages() {
+    const grid = document.getElementById("packages-grid");
+    if (!grid) return;
+
+    const { packages, settings } = state.data;
+    const visible = sortByOrder(packages).filter((pkg) => {
+      if (pkg.active === false) return false;
+      if (!state.searchQuery) return true;
+      const haystack = `${pkg.title} ${pkg.location} ${pkg.shortDescription} ${pkg.badge} ${pkg.duration}`.toLowerCase();
+      return haystack.includes(state.searchQuery);
+    });
+
+    if (!visible.length) {
+      grid.innerHTML = `
+        <div class="empty-state">
+          <h3>No matching packages found</h3>
+          <p>Try a different keyword or add new packages from the Admin panel.</p>
+        </div>
+      `;
+      return;
+    }
+
+    grid.innerHTML = visible
+      .map((pkg) => {
+        const isExpanded = state.expandedPackageId === pkg.id;
+        const coverSrc = resolveImageUrl(pkg.coverImage, 1200);
+        const detailImages = Array.isArray(pkg.detailImages)
+          ? pkg.detailImages.filter(Boolean)
+          : [];
+        const highlights = Array.isArray(pkg.highlights)
+          ? pkg.highlights.filter(Boolean)
+          : [];
+
+        const mailSubject = encodeURIComponent(`Booking Inquiry: ${pkg.title}`);
+        const mailHref = settings.contactEmail
+          ? `mailto:${encodeURIComponent(settings.contactEmail)}?subject=${mailSubject}`
+          : "#about";
+        const waDigits = (settings.whatsappNumber || "").replace(/[^\d]/g, "");
+        const waHref = waDigits
+          ? `https://wa.me/${waDigits}?text=${encodeURIComponent(`Hi! I'd love more details about the "${pkg.title}" package.`)}`
+          : "";
+
+        return `
+          <article class="package-card ${isExpanded ? "is-expanded" : ""}" data-package-id="${escapeHtml(pkg.id)}">
+            <div class="package-summary" role="button" tabindex="0" aria-expanded="${isExpanded}" data-toggle-pkg="${escapeHtml(pkg.id)}">
+              <div class="package-media">
+                <img
+                  src="${escapeHtml(coverSrc)}"
+                  data-orig-src="${escapeHtml(pkg.coverImage || "")}"
+                  alt="${escapeHtml(pkg.title)}"
+                  loading="lazy"
+                  onerror="window.__handleImgErr(this, this.dataset.origSrc)"
+                />
+                ${pkg.badge ? `<span class="package-badge">${escapeHtml(pkg.badge)}</span>` : ""}
+                ${pkg.price ? `<span class="package-price-tag">${escapeHtml(pkg.price)}</span>` : ""}
+              </div>
+
+              <div class="package-body">
+                <div class="package-meta">
+                  ${pkg.location ? `<span>&#9906; ${escapeHtml(pkg.location)}</span>` : ""}
+                  ${pkg.duration ? `<span>&#9719; ${escapeHtml(pkg.duration)}</span>` : ""}
+                </div>
+                <h3>${escapeHtml(pkg.title)}</h3>
+                <p class="package-short-desc">${escapeHtml(pkg.shortDescription || "")}</p>
+                <div class="package-card-footer">
+                  <span class="expand-indicator">
+                    ${isExpanded ? "Collapse Details" : "View Full Details"}
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>
+                  </span>
+                  <span class="muted" style="font-size:0.82rem;">${detailImages.length ? `+${detailImages.length} photos` : "Tap to expand"}</span>
+                </div>
+              </div>
+            </div>
+
+            ${
+              isExpanded
+                ? `
+              <div class="package-details">
+                <div class="package-details-grid">
+                  <div>
+                    <div class="detail-block">
+                      <h4>Journey Overview</h4>
+                      <div class="about-bio">${formatMultiline(pkg.fullDescription || pkg.shortDescription)}</div>
+                    </div>
+
+                    ${
+                      highlights.length
+                        ? `
+                      <div class="detail-block">
+                        <h4>Trip Highlights</h4>
+                        <ul class="highlights-list">
+                          ${highlights.map((h) => `<li>${escapeHtml(h)}</li>`).join("")}
+                        </ul>
+                      </div>
+                    `
+                        : ""
+                    }
+
+                    ${
+                      pkg.inclusions
+                        ? `
+                      <div class="detail-block">
+                        <h4>What's Included</h4>
+                        <div class="inclusions-box">${escapeHtml(pkg.inclusions)}</div>
+                      </div>
+                    `
+                        : ""
+                    }
+                  </div>
+
+                  <div>
+                    ${
+                      detailImages.length
+                        ? `
+                      <div class="detail-block">
+                        <h4>Package Photos</h4>
+                        <div class="detail-gallery">
+                          ${detailImages
+                            .map((imgUrl, idx) => {
+                              const resolved = resolveImageUrl(imgUrl, 900);
+                              return `
+                                <button type="button" class="detail-thumb" data-pkg-photo="${escapeHtml(pkg.id)}" data-photo-idx="${idx}" aria-label="View photo ${idx + 1}">
+                                  <img
+                                    src="${escapeHtml(resolved)}"
+                                    data-orig-src="${escapeHtml(imgUrl)}"
+                                    alt="${escapeHtml(pkg.title)} detail ${idx + 1}"
+                                    loading="lazy"
+                                    onerror="window.__handleImgErr(this, this.dataset.origSrc)"
+                                  />
+                                </button>
+                              `;
+                            })
+                            .join("")}
+                        </div>
+                      </div>
+                    `
+                        : ""
+                    }
+
+                    <div class="package-cta-box">
+                      <strong>Interested in ${escapeHtml(pkg.title)}?</strong>
+                      <p class="muted" style="margin:0;font-size:0.88rem;">Reach out directly to confirm dates, customize the itinerary, or reserve your spot.</p>
+                      <div class="package-cta-actions">
+                        <a href="${mailHref}" class="btn btn-primary btn-sm">Inquire by Email</a>
+                        ${waHref ? `<a href="${waHref}" target="_blank" rel="noopener" class="btn btn-accent btn-sm">WhatsApp Guide</a>` : ""}
+                        <button type="button" class="btn btn-outline btn-sm" data-collapse-pkg="${escapeHtml(pkg.id)}">Close</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            `
+                : ""
+            }
+          </article>
+        `;
+      })
+      .join("");
+
+    // Bind click & keyboard toggle on cards
+    grid.querySelectorAll("[data-toggle-pkg]").forEach((trigger) => {
+      const toggle = () => {
+        const id = trigger.dataset.togglePkg;
+        state.expandedPackageId = state.expandedPackageId === id ? null : id;
+        renderPackages();
+        if (state.expandedPackageId) {
+          const card = grid.querySelector(`[data-package-id="${CSS.escape(id)}"]`);
+          if (card) {
+            setTimeout(() => {
+              const y = card.getBoundingClientRect().top + window.scrollY - 92;
+              window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+            }, 40);
+          }
+        }
+      };
+
+      trigger.addEventListener("click", toggle);
+      trigger.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          toggle();
+        }
+      });
+    });
+
+    grid.querySelectorAll("[data-collapse-pkg]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.expandedPackageId = null;
+        renderPackages();
+      });
+    });
+
+    // Bind package detail images to lightbox
+    grid.querySelectorAll("[data-pkg-photo]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const pkg = state.data.packages.find((p) => p.id === btn.dataset.pkgPhoto);
+        if (!pkg) return;
+        const allUrls = [pkg.coverImage, ...(pkg.detailImages || [])].filter(Boolean);
+        const clickedIndex = Number(btn.dataset.photoIdx || 0) + 1;
+        openLightbox(
+          allUrls.map((url, i) => ({
+            url,
+            title: pkg.title,
+            caption: i === 0 ? "Cover photo" : `Package photo ${i}`
+          })),
+          Math.min(clickedIndex, allUrls.length - 1)
+        );
+      });
+    });
+  }
+
+  // ---------------- About Guide Rendering ----------------
+  function renderAbout() {
+    const container = document.getElementById("about-container");
+    if (!container) return;
+
+    const { about, settings } = state.data;
+    const photoSrc = resolveImageUrl(about.photo, 1200);
+    const highlights = sortByOrder(about.highlights || []);
+    const waDigits = (settings.whatsappNumber || "").replace(/[^\d]/g, "");
+
+    container.innerHTML = `
+      <div class="about-hero-card">
+        <div class="about-photo-wrap">
+          <img
+            src="${escapeHtml(photoSrc)}"
+            data-orig-src="${escapeHtml(about.photo || "")}"
+            alt="${escapeHtml(about.guideName || "Tour Guide")}"
+            onerror="window.__handleImgErr(this, this.dataset.origSrc)"
+          />
+        </div>
+        <div class="about-intro">
+          <span class="eyebrow">Meet Your Guide</span>
+          <h2 id="about-heading">${escapeHtml(about.guideName || "Your Local Guide")}</h2>
+          <div class="about-role">${escapeHtml(about.guideTitle || "")}</div>
+          ${about.tagline ? `<p class="about-tagline">${escapeHtml(about.tagline)}</p>` : ""}
+
+          <div class="about-pills">
+            ${about.experienceYears ? `<span class="info-pill">&#9733; ${escapeHtml(about.experienceYears)} Experience</span>` : ""}
+            ${about.toursCompleted ? `<span class="info-pill">&#9968; ${escapeHtml(about.toursCompleted)}</span>` : ""}
+            ${about.location ? `<span class="info-pill">&#9906; ${escapeHtml(about.location)}</span>` : ""}
+            ${about.languages ? `<span class="info-pill">&#127760; ${escapeHtml(about.languages)}</span>` : ""}
+          </div>
+
+          <div class="about-bio">${formatMultiline(about.bio || "")}</div>
+
+          ${
+            about.certifications
+              ? `<p style="margin-top:8px;font-size:0.88rem;"><strong>Certifications:</strong> <span class="muted">${escapeHtml(about.certifications)}</span></p>`
+              : ""
+          }
+        </div>
+      </div>
+
+      ${
+        highlights.length
+          ? `
+        <div class="about-highlights-grid">
+          ${highlights
+            .map(
+              (item) => `
+            <div class="highlight-card">
+              <h3>${escapeHtml(item.title)}</h3>
+              <p>${escapeHtml(item.description)}</p>
+            </div>
+          `
+            )
+            .join("")}
+        </div>
+      `
+          : ""
+      }
+
+      <div class="about-contact-strip">
+        <div>
+          <h3>Plan a Custom Journey with ${escapeHtml(about.guideName || "Us")}</h3>
+          <p>Have questions about routes, seasons, or private group dates? Get in touch directly.</p>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;">
+          ${settings.contactEmail ? `<a href="mailto:${escapeHtml(settings.contactEmail)}" class="btn btn-primary" style="background:#fff;color:var(--primary);">Email Guide</a>` : ""}
+          ${settings.contactPhone ? `<a href="tel:${escapeHtml(settings.contactPhone)}" class="btn btn-ghost">Call ${escapeHtml(settings.contactPhone)}</a>` : ""}
+          ${waDigits ? `<a href="https://wa.me/${waDigits}" target="_blank" rel="noopener" class="btn btn-accent">WhatsApp</a>` : ""}
+        </div>
+      </div>
+    `;
+  }
+
+  // ---------------- Gallery & Albums Rendering ----------------
+  function renderGallery() {
+    const filterBar = document.getElementById("album-filter-bar");
+    const albumsGrid = document.getElementById("albums-grid");
+    const detailView = document.getElementById("album-detail-view");
+    const detailHeader = document.getElementById("album-detail-header");
+    const photosGrid = document.getElementById("photos-grid");
+    const breadcrumb = document.getElementById("gallery-breadcrumb");
+
+    if (!filterBar || !albumsGrid || !detailView) return;
+
+    const albums = sortByOrder(state.data.albums || []);
+    const photos = sortByOrder(state.data.gallery || []);
+
+    // Validate selected album still exists
+    if (
+      state.selectedAlbumId !== "all_albums_overview" &&
+      state.selectedAlbumId !== "all_photos" &&
+      !albums.some((a) => a.id === state.selectedAlbumId)
+    ) {
+      state.selectedAlbumId = "all_albums_overview";
+    }
+
+    // Filter chips
+    filterBar.innerHTML = `
+      <button type="button" class="filter-chip ${state.selectedAlbumId === "all_albums_overview" ? "is-active" : ""}" data-album-filter="all_albums_overview">
+        Albums (${albums.length})
+      </button>
+      <button type="button" class="filter-chip ${state.selectedAlbumId === "all_photos" ? "is-active" : ""}" data-album-filter="all_photos">
+        All Photos (${photos.length})
+      </button>
+      ${albums
+        .map((alb) => {
+          const count = photos.filter((p) => p.albumId === alb.id).length;
+          return `
+            <button type="button" class="filter-chip ${state.selectedAlbumId === alb.id ? "is-active" : ""}" data-album-filter="${escapeHtml(alb.id)}">
+              ${escapeHtml(alb.title)} (${count})
+            </button>
+          `;
+        })
+        .join("")}
+    `;
+
+    filterBar.querySelectorAll("[data-album-filter]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        state.selectedAlbumId = chip.dataset.albumFilter;
+        renderGallery();
+      });
+    });
+
+    if (state.selectedAlbumId === "all_albums_overview") {
+      albumsGrid.hidden = false;
+      detailView.hidden = true;
+      if (breadcrumb) breadcrumb.hidden = true;
+
+      if (!albums.length) {
+        albumsGrid.innerHTML = `
+          <div class="empty-state">
+            <h3>No photo albums yet</h3>
+            <p>Create your first album and add Google Drive photo links from the Admin panel.</p>
+          </div>
+        `;
+        return;
+      }
+
+      albumsGrid.innerHTML = albums
+        .map((album) => {
+          const albumPhotos = photos.filter((p) => p.albumId === album.id);
+          const rawCover = album.coverImage || albumPhotos[0]?.imageUrl || "";
+          const coverSrc = resolveImageUrl(rawCover, 900);
+          return `
+            <button type="button" class="album-card" data-open-album="${escapeHtml(album.id)}">
+              <div class="album-cover">
+                <img
+                  src="${escapeHtml(coverSrc)}"
+                  data-orig-src="${escapeHtml(rawCover)}"
+                  alt="${escapeHtml(album.title)}"
+                  loading="lazy"
+                  onerror="window.__handleImgErr(this, this.dataset.origSrc)"
+                />
+                <span class="album-count">${albumPhotos.length} ${albumPhotos.length === 1 ? "photo" : "photos"}</span>
+              </div>
+              <div class="album-info">
+                <div class="album-meta">${[album.location, album.date].filter(Boolean).map(escapeHtml).join(" · ")}</div>
+                <h3>${escapeHtml(album.title)}</h3>
+                <p>${escapeHtml(album.description || "")}</p>
+              </div>
+            </button>
+          `;
+        })
+        .join("");
+
+      albumsGrid.querySelectorAll("[data-open-album]").forEach((card) => {
+        card.addEventListener("click", () => {
+          state.selectedAlbumId = card.dataset.openAlbum;
+          renderGallery();
+        });
+      });
+      return;
+    }
+
+    // Show photos for All Photos or a specific Album
+    albumsGrid.hidden = true;
+    detailView.hidden = false;
+    if (breadcrumb) breadcrumb.hidden = false;
+
+    const activeAlbum = albums.find((a) => a.id === state.selectedAlbumId);
+    const activePhotos =
+      state.selectedAlbumId === "all_photos"
+        ? photos
+        : photos.filter((p) => p.albumId === state.selectedAlbumId);
+
+    if (state.selectedAlbumId === "all_photos") {
+      detailHeader.innerHTML = `
+        <h3>All Gallery Photographs</h3>
+        <p>${activePhotos.length} moments captured across ${albums.length} albums.</p>
+      `;
+    } else if (activeAlbum) {
+      detailHeader.innerHTML = `
+        <div class="album-meta">${[activeAlbum.location, activeAlbum.date].filter(Boolean).map(escapeHtml).join(" · ")}</div>
+        <h3>${escapeHtml(activeAlbum.title)}</h3>
+        <p>${escapeHtml(activeAlbum.description || "")}</p>
+      `;
+    }
+
+    if (!activePhotos.length) {
+      photosGrid.innerHTML = `
+        <div class="empty-state">
+          <h3>This album has no photos yet</h3>
+          <p>Add Google Drive image links to this album in the Admin panel.</p>
+        </div>
+      `;
+      return;
+    }
+
+    photosGrid.innerHTML = activePhotos
+      .map((photo, idx) => {
+        const src = resolveImageUrl(photo.imageUrl, 900);
+        const albTitle = albums.find((a) => a.id === photo.albumId)?.title || "";
+        return `
+          <button type="button" class="photo-card" data-gallery-idx="${idx}">
+            <div class="photo-frame">
+              <img
+                src="${escapeHtml(src)}"
+                data-orig-src="${escapeHtml(photo.imageUrl || "")}"
+                alt="${escapeHtml(photo.title || "Gallery photo")}"
+                loading="lazy"
+                onerror="window.__handleImgErr(this, this.dataset.origSrc)"
+              />
+            </div>
+            <div class="photo-meta">
+              <strong>${escapeHtml(photo.title || "Untitled Moment")}</strong>
+              <span>${escapeHtml(photo.caption || albTitle)}</span>
+            </div>
+          </button>
+        `;
+      })
+      .join("");
+
+    photosGrid.querySelectorAll("[data-gallery-idx]").forEach((card) => {
+      card.addEventListener("click", () => {
+        const idx = Number(card.dataset.galleryIdx || 0);
+        openLightbox(
+          activePhotos.map((p) => ({
+            url: p.imageUrl,
+            title: p.title || "Untitled Moment",
+            caption: p.caption || ""
+          })),
+          idx
+        );
+      });
+    });
+  }
+
+  // ---------------- Lightbox ----------------
+  function bindLightbox() {
+    const lightbox = document.getElementById("lightbox");
+    if (!lightbox) return;
+
+    document.getElementById("lightbox-close")?.addEventListener("click", closeLightbox);
+    document.getElementById("lightbox-prev")?.addEventListener("click", () => stepLightbox(-1));
+    document.getElementById("lightbox-next")?.addEventListener("click", () => stepLightbox(1));
+
+    lightbox.addEventListener("click", (e) => {
+      if (e.target === lightbox) closeLightbox();
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (lightbox.hidden) return;
+      if (e.key === "Escape") closeLightbox();
+      if (e.key === "ArrowLeft") stepLightbox(-1);
+      if (e.key === "ArrowRight") stepLightbox(1);
+    });
+  }
+
+  function openLightbox(items, index = 0) {
+    if (!items.length) return;
+    state.lightboxItems = items;
+    state.lightboxIndex = index;
+    const lightbox = document.getElementById("lightbox");
+    lightbox.hidden = false;
+    document.body.style.overflow = "hidden";
+    renderLightboxFrame();
+  }
+
+  function closeLightbox() {
+    const lightbox = document.getElementById("lightbox");
+    if (lightbox) lightbox.hidden = true;
+    document.body.style.overflow = "";
+  }
+
+  function stepLightbox(delta) {
+    const len = state.lightboxItems.length;
+    if (!len) return;
+    state.lightboxIndex = (state.lightboxIndex + delta + len) % len;
+    renderLightboxFrame();
+  }
+
+  function renderLightboxFrame() {
+    const item = state.lightboxItems[state.lightboxIndex];
+    if (!item) return;
+    const img = document.getElementById("lightbox-img");
+    img.dataset.fallbackStage = "0";
+    img.onerror = () => handleImageError(img, item.url);
+    img.src = resolveImageUrl(item.url, 1800);
+    img.alt = item.title || "Gallery image";
+
+    document.getElementById("lightbox-title").textContent = item.title || "";
+    document.getElementById("lightbox-desc").textContent = item.caption || "";
+    document.getElementById("lightbox-counter").textContent = `${state.lightboxIndex + 1} / ${state.lightboxItems.length}`;
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();
