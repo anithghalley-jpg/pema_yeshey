@@ -52,6 +52,7 @@ Then open:
 Each section automatically creates and maintains its own cleanly sorted, formatted worksheet tab:
 - `Packages` — Sorted by `sortOrder`
 - `PackageItinerary` — Day-wise itinerary rows sorted by package and `dayNumber` (day title, images, bullet points)
+- `BannerImages` — Sorted by `sortOrder` (homepage scrolling banner links & Google Drive file IDs; uploaded/saved images are stored in a **Website Banner Images** folder in Google Drive)
 - `About` — Guide profile fields (`Profile`) and highlight cards (`Highlight`)
 - `Albums` — Sorted by `sortOrder`
 - `Gallery` — Sorted by `albumTitle` and `sortOrder` (stores both original Google Drive link and converted display URL)

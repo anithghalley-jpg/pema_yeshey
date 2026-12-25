@@ -6,10 +6,11 @@
  * section of the website:
  *   1. Packages         — Tour packages & expandable details (sorted by sortOrder)
  *   2. PackageItinerary — Day-wise itinerary images & bullets per package (sorted)
- *   3. About            — Guide profile & highlight cards (sorted by section & order)
- *   4. Albums           — Photo albums (sorted by sortOrder)
- *   5. Gallery          — Google Drive image links per album (sorted by album & order)
- *   6. Settings         — Site branding & contact details (sorted by key)
+ *   3. BannerImages     — Scrolling homepage banner links & Drive IDs (sorted)
+ *   4. About            — Guide profile & highlight cards (sorted by section & order)
+ *   5. Albums           — Photo albums (sorted by sortOrder)
+ *   6. Gallery          — Google Drive image links per album (sorted by album & order)
+ *   7. Settings         — Site branding & contact details (sorted by key)
  *
  * SETUP:
  *   1. Create a new Google Sheet.
@@ -29,9 +30,13 @@
 // Optional shared secret. If non-empty, the /admin Settings page must enter the same value.
 const API_SECRET = "";
 
+// Google Drive folder name where uploaded / saved banner images are stored
+const BANNER_DRIVE_FOLDER_NAME = "Website Banner Images";
+
 const SHEET_NAMES = {
   PACKAGES: "Packages",
   PACKAGE_ITINERARY: "PackageItinerary",
+  BANNER_IMAGES: "BannerImages",
   ABOUT: "About",
   ALBUMS: "Albums",
   GALLERY: "Gallery",
@@ -64,6 +69,15 @@ const HEADERS = {
     "dayTitle",
     "images",
     "bulletPoints",
+    "updatedAt"
+  ],
+  [SHEET_NAMES.BANNER_IMAGES]: [
+    "sortOrder",
+    "id",
+    "title",
+    "originalLink",
+    "directImageUrl",
+    "driveFileId",
     "updatedAt"
   ],
   [SHEET_NAMES.ABOUT]: [
@@ -155,6 +169,20 @@ function doPost(e) {
         writePackageItinerarySheet(payload.packages || []);
         return jsonResponse({ ok: true, action: action, count: (payload.packages || []).length });
 
+      case "replaceBannerImages": {
+        const result = writeBannerImagesSheet(
+          payload.bannerImages || [],
+          Boolean(payload.saveExternalToDrive)
+        );
+        return jsonResponse({
+          ok: true,
+          action: action,
+          count: result.bannerImages.length,
+          bannerImages: result.bannerImages,
+          driveWarning: result.driveWarning
+        });
+      }
+
       case "saveAbout":
         writeAboutSheet(payload.about || {});
         return jsonResponse({ ok: true, action: action });
@@ -177,6 +205,7 @@ function doPost(e) {
         const d = payload.data || {};
         writePackagesSheet(d.packages || []);
         writePackageItinerarySheet(d.packages || []);
+        writeBannerImagesSheet(d.bannerImages || [], false);
         writeAboutSheet(d.about || {});
         writeAlbumsSheet(d.albums || []);
         writeGallerySheet(d.gallery || [], d.albums || []);
@@ -194,7 +223,7 @@ function doPost(e) {
 
 /**
  * Optional helper you can run once directly from the Apps Script editor
- * to pre-create and style all 5 sheets.
+ * to pre-create and style all 7 sheets.
  */
 function initializeSheets() {
   ensureAllSheetsExist();
@@ -291,11 +320,35 @@ function overwriteSheetTable(sheetName, rows) {
 function readAllData() {
   return {
     settings: readSettingsSheet(),
+    bannerImages: readBannerImagesSheet(),
     packages: readPackagesSheet(),
     about: readAboutSheet(),
     albums: readAlbumsSheet(),
     gallery: readGallerySheet()
   };
+}
+
+function readBannerImagesSheet() {
+  const rows = sheetToObjects(SHEET_NAMES.BANNER_IMAGES);
+  const banners = rows
+    .map(function (r, idx) {
+      return {
+        id: String(r.id || "bnr-" + (idx + 1)),
+        sortOrder: Number(r.sortOrder || idx + 1),
+        title: String(r.title || ""),
+        imageUrl: String(r.originalLink || r.directImageUrl || ""),
+        driveFileId: String(r.driveFileId || ""),
+        updatedAt: String(r.updatedAt || "")
+      };
+    })
+    .filter(function (b) {
+      return b.imageUrl !== "";
+    });
+
+  banners.sort(function (a, b) {
+    return a.sortOrder - b.sortOrder;
+  });
+  return banners;
 }
 
 function sheetToObjects(sheetName) {
@@ -664,6 +717,122 @@ function writeSettingsSheet(settings) {
     return [k, String(settings[k] || ""), now];
   });
   overwriteSheetTable(SHEET_NAMES.SETTINGS, rows);
+}
+
+// ============================================================================
+// Banner Images & Google Drive Storage Helpers
+// ============================================================================
+
+function extractDriveFileId(url) {
+  const str = String(url || "").trim();
+  const patterns = [
+    /drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]{10,})/,
+    /drive\.google\.com\/open\?.*id=([a-zA-Z0-9_-]{10,})/,
+    /drive\.google\.com\/uc\?.*id=([a-zA-Z0-9_-]{10,})/,
+    /drive\.google\.com\/thumbnail\?.*id=([a-zA-Z0-9_-]{10,})/,
+    /lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]{10,})/
+  ];
+  for (let i = 0; i < patterns.length; i++) {
+    const m = str.match(patterns[i]);
+    if (m && m[1]) return m[1];
+  }
+  return "";
+}
+
+function getOrCreateBannerFolder() {
+  const folders = DriveApp.getFoldersByName(BANNER_DRIVE_FOLDER_NAME);
+  if (folders.hasNext()) {
+    return folders.next();
+  }
+  return DriveApp.createFolder(BANNER_DRIVE_FOLDER_NAME);
+}
+
+function saveExternalImageToDrive(imageUrl, title) {
+  try {
+    const response = UrlFetchApp.fetch(imageUrl, { muteHttpExceptions: true, followRedirects: true });
+    const code = response.getResponseCode();
+    if (code < 200 || code >= 300) {
+      return { error: "HTTP " + code };
+    }
+    const blob = response.getBlob();
+    const contentType = blob.getContentType() || "image/jpeg";
+    if (contentType.indexOf("image/") !== 0) {
+      return { error: "URL did not return an image" };
+    }
+    const ext = contentType.split("/")[1] ? contentType.split("/")[1].replace("jpeg", "jpg") : "jpg";
+    const safeName = (title || "banner-" + Date.now()).replace(/[^a-zA-Z0-9_-]+/g, "_");
+    blob.setName(safeName + "." + ext);
+
+    const folder = getOrCreateBannerFolder();
+    const file = folder.createFile(blob);
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    const fileId = file.getId();
+    return {
+      driveFileId: fileId,
+      driveUrl: "https://drive.google.com/file/d/" + fileId + "/view?usp=sharing",
+      directImageUrl: "https://drive.google.com/thumbnail?id=" + fileId + "&sz=w1800"
+    };
+  } catch (err) {
+    return { error: String(err.message || err) };
+  }
+}
+
+function writeBannerImagesSheet(bannerImages, saveExternalToDrive) {
+  const now = new Date().toISOString();
+  const sorted = (bannerImages || []).slice().sort(function (a, b) {
+    return Number(a.sortOrder || 9999) - Number(b.sortOrder || 9999);
+  });
+
+  const normalizedOut = [];
+  const rows = [];
+  let driveWarning = "";
+
+  sorted.forEach(function (item, idx) {
+    let originalUrl = String(item.imageUrl || "").trim();
+    if (!originalUrl) return;
+
+    let driveId = String(item.driveFileId || extractDriveFileId(originalUrl) || "").trim();
+
+    if (saveExternalToDrive && !driveId && /^https?:\/\//i.test(originalUrl)) {
+      const saved = saveExternalImageToDrive(originalUrl, item.title || "banner-" + (idx + 1));
+      if (saved && saved.driveFileId) {
+        driveId = saved.driveFileId;
+        originalUrl = saved.driveUrl;
+      } else if (saved && saved.error && !driveWarning) {
+        driveWarning = saved.error;
+      }
+    }
+
+    const directUrl = driveId
+      ? "https://drive.google.com/thumbnail?id=" + driveId + "&sz=w1800"
+      : convertDriveUrl(originalUrl);
+
+    const record = {
+      id: String(item.id || "bnr-" + (idx + 1)),
+      sortOrder: idx + 1,
+      title: String(item.title || ""),
+      imageUrl: originalUrl,
+      driveFileId: driveId,
+      updatedAt: String(item.updatedAt || now)
+    };
+    normalizedOut.push(record);
+
+    rows.push([
+      record.sortOrder,
+      record.id,
+      record.title,
+      record.imageUrl,
+      directUrl,
+      record.driveFileId,
+      record.updatedAt
+    ]);
+  });
+
+  overwriteSheetTable(SHEET_NAMES.BANNER_IMAGES, rows);
+  return {
+    bannerImages: normalizedOut,
+    driveWarning: driveWarning
+  };
 }
 
 function jsonResponse(obj) {

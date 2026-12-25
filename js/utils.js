@@ -138,15 +138,66 @@ window.SiteUtils = (function () {
     const toast = document.createElement("div");
     toast.className = `toast toast--${type}`;
     toast.setAttribute("role", "status");
-    toast.textContent = message;
+    toast.setAttribute("aria-live", "polite");
+
+    const iconEl = document.createElement("span");
+    iconEl.className = "toast-icon";
+    iconEl.setAttribute("aria-hidden", "true");
+
+    const textEl = document.createElement("span");
+    textEl.className = "toast-text";
+
+    toast.appendChild(iconEl);
+    toast.appendChild(textEl);
     container.appendChild(toast);
 
+    let dismissTimer = null;
+
+    const applyState = (nextMsg, nextType) => {
+      toast.className = `toast toast--${nextType} is-visible`;
+      textEl.textContent = nextMsg;
+      if (nextType === "pending") {
+        iconEl.innerHTML = `<span class="toast-spinner"></span>`;
+      } else if (nextType === "success") {
+        iconEl.textContent = "✓";
+      } else if (nextType === "error") {
+        iconEl.textContent = "✕";
+      } else if (nextType === "warning") {
+        iconEl.textContent = "!";
+      } else {
+        iconEl.textContent = "•";
+      }
+    };
+
+    const scheduleDismiss = (ms) => {
+      if (dismissTimer) clearTimeout(dismissTimer);
+      dismissTimer = setTimeout(() => {
+        toast.classList.remove("is-visible");
+        setTimeout(() => toast.remove(), 300);
+      }, ms);
+    };
+
+    applyState(message, type);
+    toast.classList.remove("is-visible");
     requestAnimationFrame(() => toast.classList.add("is-visible"));
 
-    setTimeout(() => {
-      toast.classList.remove("is-visible");
-      setTimeout(() => toast.remove(), 300);
-    }, 3400);
+    if (type !== "pending") {
+      scheduleDismiss(type === "error" ? 4600 : 3500);
+    } else {
+      // Safety fallback in case a pending action never calls done()
+      scheduleDismiss(25000);
+    }
+
+    return {
+      el: toast,
+      done(outcomeMessage, outcomeType = "success") {
+        applyState(outcomeMessage, outcomeType);
+        scheduleDismiss(outcomeType === "error" ? 4800 : 3600);
+      },
+      dismiss() {
+        scheduleDismiss(0);
+      }
+    };
   }
 
   function clone(obj) {

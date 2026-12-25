@@ -1,3 +1,4 @@
+
 /**
  * Admin Panel Application (/admin)
  * -----------------------------------------------------------
@@ -30,6 +31,7 @@
     bindAuth();
     bindNavigation();
     bindOverviewActions();
+    bindBannerManager();
     bindPackagesSection();
     bindAboutSection();
     bindGallerySection();
@@ -113,7 +115,7 @@
 
     backdrop.addEventListener("click", closeDrawer);
 
-    document.querySelectorAll(".sidebar-link").forEach((btn) => {
+    document.querySelectorAll(".sidebar-link, .bottom-nav-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         switchSection(btn.dataset.section);
         closeDrawer();
@@ -138,7 +140,7 @@
 
     document.getElementById("mobile-section-title").textContent = titles[sectionName] || "Admin";
 
-    document.querySelectorAll(".sidebar-link").forEach((link) => {
+    document.querySelectorAll(".sidebar-link, .bottom-nav-btn").forEach((link) => {
       link.classList.toggle("is-active", link.dataset.section === sectionName);
     });
 
@@ -154,6 +156,7 @@
   // ---------------- Render Everything ----------------
   function renderAll() {
     renderOverview();
+    renderBannersList();
     renderPackagesList();
     populateAboutForm();
     renderGalleryManager();
@@ -161,9 +164,12 @@
   }
 
   function renderOverview() {
-    const { packages, albums, gallery, settings } = state.data;
+    const { packages, albums, gallery, settings, bannerImages } = state.data;
     const activePkgs = packages.filter((p) => p.active !== false).length;
     const connected = Boolean(window.SiteAPI.getScriptUrl());
+
+    const bannerCountEl = document.getElementById("btn-banner-count");
+    if (bannerCountEl) bannerCountEl.textContent = String((bannerImages || []).length);
 
     document.getElementById("sidebar-site-name").textContent = settings.siteName || "TerraTrail";
     document.getElementById("nav-count-packages").textContent = String(packages.length);
@@ -190,14 +196,14 @@
       switchSection("settings");
       return;
     }
-    showToast("Fetching from Google Sheets...", "info");
+    const toast = showToast("Pulling latest data from Google Sheets...", "pending");
     const res = await window.SiteAPI.loadAllData({ preferRemote: true });
     if (res.source === "google_sheets") {
       state.data = res.data;
       renderAll();
-      showToast("Pulled latest tables from Google Sheets!", "success");
+      toast.done("Pulled latest tables from Google Sheets!", "success");
     } else {
-      showToast(`Could not sync from Sheets: ${res.error || "Check URL & permissions"}`, "error");
+      toast.done(`Could not sync from Sheets: ${res.error || "Check URL & permissions"}`, "error");
     }
   }
 
@@ -207,12 +213,12 @@
       switchSection("settings");
       return;
     }
+    const toast = showToast("Syncing all tabs to Google Sheets...", "pending");
     try {
-      showToast("Syncing all tabs to Google Sheets...", "info");
       await window.SiteAPI.pushAllToSheets(state.data);
-      showToast("All sheets (Packages, About, Albums, Gallery, Settings) updated!", "success");
+      toast.done("All sheets (Packages, PackageItinerary, BannerImages, About, Albums, Gallery, Settings) updated!", "success");
     } catch (err) {
-      showToast(`Sync failed: ${err.message}`, "error");
+      toast.done(`Sync failed: ${err.message}`, "error");
     }
   }
 
@@ -236,6 +242,199 @@
     input.addEventListener("input", update);
     input.addEventListener("change", update);
     return update;
+  }
+
+  // =========================================================================
+  // HOMEPAGE SCROLLING BANNER IMAGES MANAGER (Inside Packages Tab)
+  // =========================================================================
+  let updateBannerPreview;
+
+  function bindBannerManager() {
+    updateBannerPreview = attachLivePreview("banner-url", "banner-url-preview");
+
+    const card = document.getElementById("banner-manager-card");
+    const manageBtn = document.getElementById("btn-manage-banners");
+    const closeBtn = document.getElementById("btn-close-banners");
+    const cancelEditBtn = document.getElementById("btn-cancel-banner-edit");
+
+    manageBtn.addEventListener("click", () => {
+      card.hidden = !card.hidden;
+      if (!card.hidden) {
+        document.getElementById("package-editor-card").hidden = true;
+        renderBannersList();
+        card.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+
+    closeBtn.addEventListener("click", () => {
+      card.hidden = true;
+      resetBannerForm();
+    });
+
+    cancelEditBtn.addEventListener("click", resetBannerForm);
+
+    document.getElementById("banner-link-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const editId = document.getElementById("banner-edit-id").value;
+      const url = document.getElementById("banner-url").value.trim();
+      const title = document.getElementById("banner-title").value.trim();
+      const saveToDrive = document.getElementById("banner-save-to-drive").checked;
+
+      if (!url) return;
+
+      const list = [...(state.data.bannerImages || [])];
+      const existingIdx = editId ? list.findIndex((b) => b.id === editId) : -1;
+      const item = {
+        id: editId || generateId("bnr"),
+        sortOrder: existingIdx >= 0 ? list[existingIdx].sortOrder : list.length + 1,
+        title,
+        imageUrl: url,
+        driveFileId: window.SiteUtils.extractGoogleDriveId(url) || (existingIdx >= 0 ? list[existingIdx].driveFileId || "" : ""),
+        updatedAt: new Date().toISOString()
+      };
+
+      if (existingIdx >= 0) list[existingIdx] = item;
+      else list.push(item);
+
+      state.data.bannerImages = sortByOrder(list);
+      resetBannerForm();
+      renderBannersList();
+      renderOverview();
+
+      const toast = showToast(
+        saveToDrive && window.SiteAPI.getScriptUrl() && !window.SiteUtils.extractGoogleDriveId(url)
+          ? "Saving banner image to Google Drive & Google Sheets..."
+          : "Saving banner image...",
+        "pending"
+      );
+
+      try {
+        const res = await window.SiteAPI.saveBannerImages(state.data.bannerImages, {
+          saveExternalToDrive: saveToDrive
+        });
+        if (Array.isArray(res.bannerImages)) {
+          state.data.bannerImages = res.bannerImages;
+          renderBannersList();
+        }
+        if (res.synced) {
+          if (res.driveWarning) {
+            toast.done(`Saved to Sheets (Drive copy skipped: ${res.driveWarning})`, "warning");
+          } else {
+            const savedItem = (state.data.bannerImages || []).find((b) => b.id === item.id);
+            const onDrive = Boolean(savedItem && (savedItem.driveFileId || window.SiteUtils.extractGoogleDriveId(savedItem.imageUrl)));
+            toast.done(
+              saveToDrive && onDrive
+                ? "Banner saved to Google Drive & Google Sheets!"
+                : "Banner link saved & synced to Google Sheets!",
+              "success"
+            );
+          }
+        } else {
+          toast.done("Banner link saved locally!", "success");
+        }
+      } catch (err) {
+        toast.done(`Saved locally; Google Sheets/Drive sync failed: ${err.message}`, "error");
+      }
+    });
+  }
+
+  function resetBannerForm() {
+    document.getElementById("banner-edit-id").value = "";
+    document.getElementById("banner-url").value = "";
+    document.getElementById("banner-title").value = "";
+    document.getElementById("btn-submit-banner").textContent = "Save Banner Link";
+    document.getElementById("btn-cancel-banner-edit").hidden = true;
+    if (updateBannerPreview) updateBannerPreview();
+  }
+
+  function renderBannersList() {
+    const container = document.getElementById("banners-admin-list");
+    if (!container) return;
+    const banners = sortByOrder(state.data.bannerImages || []);
+
+    const countEl = document.getElementById("btn-banner-count");
+    if (countEl) countEl.textContent = String(banners.length);
+
+    if (!banners.length) {
+      container.innerHTML = `<div class="empty-state" style="padding:24px;"><h3>No banner images yet</h3><p style="margin:0;">Add an image link above or upload a photo to Google Drive.</p></div>`;
+      return;
+    }
+
+    container.innerHTML = banners
+      .map((item, idx) => {
+        const thumb = resolveImageUrl(item.imageUrl, 360);
+        const isDrive = Boolean(item.driveFileId || window.SiteUtils.extractGoogleDriveId(item.imageUrl));
+        return `
+          <div class="admin-item-row">
+            <img class="admin-item-thumb" src="${escapeHtml(thumb)}" data-orig-src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || "Banner")}" onerror="window.__handleImgErr(this, this.dataset.origSrc)" />
+            <div class="admin-item-info">
+              <strong>#${idx + 1} · ${escapeHtml(item.title || "Banner Slide")}</strong>
+              <div class="admin-item-meta">
+                <span class="status-tag ${isDrive ? "status-tag--active" : "status-tag--hidden"}">${isDrive ? "Google Drive" : "Image Link"}</span>
+                <span style="overflow:hidden;text-overflow:ellipsis;max-width:340px;white-space:nowrap;">${escapeHtml(item.imageUrl)}</span>
+              </div>
+            </div>
+            <div class="admin-item-actions">
+              <button type="button" class="btn btn-outline btn-sm" data-move-bnr="${escapeHtml(item.id)}" data-dir="-1" ${idx === 0 ? "disabled" : ""} title="Move up">&uarr;</button>
+              <button type="button" class="btn btn-outline btn-sm" data-move-bnr="${escapeHtml(item.id)}" data-dir="1" ${idx === banners.length - 1 ? "disabled" : ""} title="Move down">&darr;</button>
+              <button type="button" class="btn btn-outline btn-sm" data-edit-bnr="${escapeHtml(item.id)}">Edit</button>
+              <button type="button" class="btn btn-danger btn-sm" data-del-bnr="${escapeHtml(item.id)}">Delete</button>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    container.querySelectorAll("[data-edit-bnr]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = (state.data.bannerImages || []).find((b) => b.id === btn.dataset.editBnr);
+        if (!item) return;
+        document.getElementById("banner-edit-id").value = item.id;
+        document.getElementById("banner-url").value = item.imageUrl || "";
+        document.getElementById("banner-title").value = item.title || "";
+        document.getElementById("btn-submit-banner").textContent = "Update Banner Slide";
+        document.getElementById("btn-cancel-banner-edit").hidden = false;
+        if (updateBannerPreview) updateBannerPreview();
+      });
+    });
+
+    container.querySelectorAll("[data-move-bnr]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const sorted = sortByOrder(state.data.bannerImages || []);
+        const idx = sorted.findIndex((b) => b.id === btn.dataset.moveBnr);
+        const swap = idx + Number(btn.dataset.dir);
+        if (idx < 0 || swap < 0 || swap >= sorted.length) return;
+        [sorted[idx], sorted[swap]] = [sorted[swap], sorted[idx]];
+        sorted.forEach((b, i) => (b.sortOrder = i + 1));
+        state.data.bannerImages = sorted;
+        renderBannersList();
+        const toast = showToast("Updating banner order...", "pending");
+        try {
+          const res = await window.SiteAPI.saveBannerImages(state.data.bannerImages, { saveExternalToDrive: false });
+          toast.done(res.synced ? "Banner order saved & synced to Sheets!" : "Banner order updated locally!", "success");
+        } catch (err) {
+          toast.done(`Saved locally; Sheets sync failed: ${err.message}`, "error");
+        }
+      });
+    });
+
+    container.querySelectorAll("[data-del-bnr]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const item = (state.data.bannerImages || []).find((b) => b.id === btn.dataset.delBnr);
+        if (!item || !confirm(`Remove banner "${item.title || "Banner Slide"}"?`)) return;
+        state.data.bannerImages = (state.data.bannerImages || []).filter((b) => b.id !== item.id);
+        state.data.bannerImages.forEach((b, i) => (b.sortOrder = i + 1));
+        renderBannersList();
+        renderOverview();
+        const toast = showToast("Removing banner image...", "pending");
+        try {
+          const res = await window.SiteAPI.saveBannerImages(state.data.bannerImages, { saveExternalToDrive: false });
+          toast.done(res.synced ? "Banner removed & synced to Sheets!" : "Banner removed locally!", "success");
+        } catch (err) {
+          toast.done(`Removed locally; Sheets sync failed: ${err.message}`, "error");
+        }
+      });
+    });
   }
 
   // =========================================================================
@@ -320,14 +519,15 @@
       renderPackagesList();
       renderOverview();
 
+      const toast = showToast("Saving package...", "pending");
       try {
         const res = await window.SiteAPI.savePackages(state.data.packages);
-        showToast(
+        toast.done(
           res.synced ? "Package saved & synced to Google Sheets!" : "Package saved locally!",
           "success"
         );
       } catch (err) {
-        showToast(`Saved locally, but Google Sheets sync failed: ${err.message}`, "error");
+        toast.done(`Saved locally, but Google Sheets sync failed: ${err.message}`, "error");
       }
     });
   }
@@ -382,11 +582,12 @@
         state.data.packages = state.data.packages.filter((p) => p.id !== pkg.id);
         renderPackagesList();
         renderOverview();
+        const toast = showToast("Deleting package...", "pending");
         try {
           const res = await window.SiteAPI.savePackages(state.data.packages);
-          showToast(res.synced ? "Package removed & synced to Sheets" : "Package removed", "success");
+          toast.done(res.synced ? "Package removed & synced to Sheets!" : "Package removed locally!", "success");
         } catch (err) {
-          showToast(`Removed locally; Sheets sync failed: ${err.message}`, "error");
+          toast.done(`Removed locally; Sheets sync failed: ${err.message}`, "error");
         }
       });
     });
@@ -402,11 +603,12 @@
         sorted.forEach((p, i) => (p.sortOrder = i + 1));
         state.data.packages = sorted;
         renderPackagesList();
+        const toast = showToast("Updating package order...", "pending");
         try {
-          await window.SiteAPI.savePackages(state.data.packages);
-          showToast("Package order updated", "success");
+          const res = await window.SiteAPI.savePackages(state.data.packages);
+          toast.done(res.synced ? "Package order saved & synced to Sheets!" : "Package order updated locally!", "success");
         } catch (err) {
-          showToast(`Order saved locally; Sheets sync failed: ${err.message}`, "error");
+          toast.done(`Order saved locally; Sheets sync failed: ${err.message}`, "error");
         }
       });
     });
@@ -414,6 +616,8 @@
 
   function openPackageEditor(pkg) {
     const card = document.getElementById("package-editor-card");
+    const bannerCard = document.getElementById("banner-manager-card");
+    if (bannerCard) bannerCard.hidden = true;
     card.hidden = false;
     document.getElementById("package-editor-title").textContent = pkg ? `Edit Package: ${pkg.title}` : "Add New Package";
 
@@ -435,14 +639,14 @@
     state.packageItineraryDraft =
       pkg && Array.isArray(pkg.itinerary)
         ? [...pkg.itinerary]
-            .sort((a, b) => Number(a.day || 0) - Number(b.day || 0))
-            .map((d, idx) => ({
-              id: d.id || generateId("day"),
-              day: idx + 1,
-              title: d.title || "",
-              images: Array.isArray(d.images) ? [...d.images] : [],
-              bullets: Array.isArray(d.bullets) ? [...d.bullets] : []
-            }))
+          .sort((a, b) => Number(a.day || 0) - Number(b.day || 0))
+          .map((d, idx) => ({
+            id: d.id || generateId("day"),
+            day: idx + 1,
+            title: d.title || "",
+            images: Array.isArray(d.images) ? [...d.images] : [],
+            bullets: Array.isArray(d.bullets) ? [...d.bullets] : []
+          }))
         : [];
 
     renderPackageItineraryEditor();
@@ -504,11 +708,11 @@
               <textarea rows="2" data-day-images placeholder="Paste Google Drive link(s) or image URLs, one per line">${escapeHtml(imgs.join("\n"))}</textarea>
               <div class="day-thumbs-strip" data-day-thumbs>
                 ${imgs
-                  .map(
-                    (url) =>
-                      `<img src="${escapeHtml(resolveImageUrl(url, 300))}" data-orig-src="${escapeHtml(url)}" alt="Day ${idx + 1} preview" onerror="window.__handleImgErr(this, this.dataset.origSrc)" />`
-                  )
-                  .join("")}
+            .map(
+              (url) =>
+                `<img src="${escapeHtml(resolveImageUrl(url, 300))}" data-orig-src="${escapeHtml(url)}" alt="Day ${idx + 1} preview" onerror="window.__handleImgErr(this, this.dataset.origSrc)" />`
+            )
+            .join("")}
               </div>
             </div>
 
@@ -611,14 +815,15 @@
       };
 
       state.data.about = updatedAbout;
+      const toast = showToast("Saving About Guide details...", "pending");
       try {
         const res = await window.SiteAPI.saveAbout(updatedAbout);
-        showToast(
+        toast.done(
           res.synced ? "About Guide saved & synced to Google Sheets!" : "About Guide details saved locally!",
           "success"
         );
       } catch (err) {
-        showToast(`Saved locally; Sheets sync failed: ${err.message}`, "error");
+        toast.done(`Saved locally; Sheets sync failed: ${err.message}`, "error");
       }
     });
   }
@@ -688,7 +893,65 @@
 
   function bindGallerySection() {
     updateAlbCoverPreview = attachLivePreview("alb-cover", "alb-cover-preview");
-    updatePhotoUrlPreview = attachLivePreview("photo-url", "photo-url-preview");
+
+    // Single photo link preview with removable preview card
+    const photoUrlInput = document.getElementById("photo-url");
+    const singlePreviewWrap = document.getElementById("photo-single-preview-wrap");
+    const singlePreviewImg = document.getElementById("photo-url-preview");
+    updatePhotoUrlPreview = () => {
+      const val = photoUrlInput.value.trim();
+      if (!val) {
+        singlePreviewWrap.hidden = true;
+        singlePreviewImg.src = FALLBACK_SVG;
+        return;
+      }
+      singlePreviewWrap.hidden = false;
+      singlePreviewImg.dataset.fallbackStage = "0";
+      singlePreviewImg.onerror = () => handleImageError(singlePreviewImg, val);
+      singlePreviewImg.src = resolveImageUrl(val, 450);
+    };
+    photoUrlInput.addEventListener("input", updatePhotoUrlPreview);
+    photoUrlInput.addEventListener("change", updatePhotoUrlPreview);
+
+    document.getElementById("btn-clear-single-photo-url").addEventListener("click", () => {
+      photoUrlInput.value = "";
+      updatePhotoUrlPreview();
+      photoUrlInput.focus();
+    });
+
+    // Multi-link preview grid (appears immediately after every link, removable from preview)
+    const bulkTextarea = document.getElementById("bulk-urls");
+    const bulkSingleInput = document.getElementById("bulk-single-input");
+    const stageSingleBtn = document.getElementById("btn-stage-single-link");
+
+    const addSingleLinkToBulk = () => {
+      const link = bulkSingleInput.value.trim();
+      if (!link) return;
+      const existing = bulkTextarea.value
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      existing.push(link);
+      bulkTextarea.value = existing.join("\n");
+      bulkSingleInput.value = "";
+      renderBulkLinkPreviews();
+    };
+
+    stageSingleBtn.addEventListener("click", addSingleLinkToBulk);
+    bulkSingleInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        addSingleLinkToBulk();
+      }
+    });
+    bulkSingleInput.addEventListener("paste", () => {
+      setTimeout(() => {
+        if (bulkSingleInput.value.trim()) addSingleLinkToBulk();
+      }, 30);
+    });
+
+    bulkTextarea.addEventListener("input", renderBulkLinkPreviews);
+    bulkTextarea.addEventListener("change", renderBulkLinkPreviews);
 
     document.getElementById("btn-new-album").addEventListener("click", () => openAlbumEditor(null));
     document.getElementById("btn-cancel-album").addEventListener("click", () => (document.getElementById("album-editor-card").hidden = true));
@@ -735,11 +998,12 @@
       renderGalleryManager();
       renderOverview();
 
+      const toast = showToast("Saving album...", "pending");
       try {
         const res = await window.SiteAPI.saveAlbumsAndGallery(state.data.albums, state.data.gallery);
-        showToast(res.synced ? "Album saved & synced to Google Sheets!" : "Album saved locally!", "success");
+        toast.done(res.synced ? "Album saved & synced to Google Sheets!" : "Album saved locally!", "success");
       } catch (err) {
-        showToast(`Album saved locally; Sheets sync failed: ${err.message}`, "error");
+        toast.done(`Album saved locally; Sheets sync failed: ${err.message}`, "error");
       }
     });
 
@@ -767,11 +1031,12 @@
       renderGalleryManager();
       renderOverview();
 
+      const toast = showToast("Saving photo to album...", "pending");
       try {
         const res = await window.SiteAPI.saveAlbumsAndGallery(state.data.albums, state.data.gallery);
-        showToast(res.synced ? "Photo saved & synced to Google Sheets!" : "Photo saved locally!", "success");
+        toast.done(res.synced ? "Photo saved & synced to Google Sheets!" : "Photo saved locally!", "success");
       } catch (err) {
-        showToast(`Photo saved locally; Sheets sync failed: ${err.message}`, "error");
+        toast.done(`Photo saved locally; Sheets sync failed: ${err.message}`, "error");
       }
     });
 
@@ -809,20 +1074,22 @@
 
       state.data.gallery = sortByOrder([...state.data.gallery, ...additions]);
       document.getElementById("bulk-urls").value = "";
+      renderBulkLinkPreviews();
       document.getElementById("photo-editor-card").hidden = true;
       renderGalleryManager();
       renderOverview();
 
+      const toast = showToast(`Saving ${additions.length} ${additions.length === 1 ? "photo" : "photos"} to "${albumName}"...`, "pending");
       try {
         const res = await window.SiteAPI.saveAlbumsAndGallery(state.data.albums, state.data.gallery);
-        showToast(
+        toast.done(
           res.synced
-            ? `Added ${additions.length} photos & synced to Google Sheets!`
-            : `Added ${additions.length} photos locally!`,
+            ? `Added ${additions.length} ${additions.length === 1 ? "photo" : "photos"} & synced to Google Sheets!`
+            : `Added ${additions.length} ${additions.length === 1 ? "photo" : "photos"} locally!`,
           "success"
         );
       } catch (err) {
-        showToast(`Added locally; Sheets sync failed: ${err.message}`, "error");
+        toast.done(`Added locally; Sheets sync failed: ${err.message}`, "error");
       }
     });
   }
@@ -917,11 +1184,12 @@
         renderGalleryManager();
         renderOverview();
 
+        const toast = showToast(`Deleting album "${alb.title}"...`, "pending");
         try {
           const res = await window.SiteAPI.saveAlbumsAndGallery(state.data.albums, state.data.gallery);
-          showToast(res.synced ? "Album deleted & synced to Sheets" : "Album deleted", "success");
+          toast.done(res.synced ? "Album deleted & synced to Sheets!" : "Album deleted locally!", "success");
         } catch (err) {
-          showToast(`Deleted locally; Sheets sync failed: ${err.message}`, "error");
+          toast.done(`Deleted locally; Sheets sync failed: ${err.message}`, "error");
         }
       });
     });
@@ -974,11 +1242,12 @@
         renderGalleryManager();
         renderOverview();
 
+        const toast = showToast("Deleting photo...", "pending");
         try {
           const res = await window.SiteAPI.saveAlbumsAndGallery(state.data.albums, state.data.gallery);
-          showToast(res.synced ? "Photo deleted & synced to Sheets" : "Photo deleted", "success");
+          toast.done(res.synced ? "Photo deleted & synced to Sheets!" : "Photo deleted locally!", "success");
         } catch (err) {
-          showToast(`Deleted locally; Sheets sync failed: ${err.message}`, "error");
+          toast.done(`Deleted locally; Sheets sync failed: ${err.message}`, "error");
         }
       });
     });
@@ -1021,9 +1290,66 @@
     document.getElementById("photo-url").value = photo ? photo.imageUrl || "" : "";
     document.getElementById("photo-title").value = photo ? photo.title || "" : "";
     document.getElementById("photo-caption").value = photo ? photo.caption || "" : "";
+    document.getElementById("bulk-single-input").value = "";
 
     updatePhotoUrlPreview();
+    renderBulkLinkPreviews();
     card.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function renderBulkLinkPreviews() {
+    const bulkTextarea = document.getElementById("bulk-urls");
+    const grid = document.getElementById("bulk-preview-grid");
+    const submitBtn = document.getElementById("btn-bulk-add-photos");
+    if (!bulkTextarea || !grid) return;
+
+    const links = bulkTextarea.value
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (submitBtn) {
+      submitBtn.textContent = links.length
+        ? `Add All ${links.length} Previewed ${links.length === 1 ? "Photo" : "Photos"} to Album`
+        : "Add All Previewed Photos to Album";
+    }
+
+    if (!links.length) {
+      grid.hidden = true;
+      grid.innerHTML = "";
+      return;
+    }
+
+    grid.hidden = false;
+    grid.innerHTML = links
+      .map((url, idx) => {
+        const thumb = resolveImageUrl(url, 420);
+        const isDrive = Boolean(window.SiteUtils.extractGoogleDriveId(url));
+        return `
+          <div class="link-preview-card">
+            <button type="button" class="preview-remove-btn" data-remove-bulk-idx="${idx}" aria-label="Remove image #${idx + 1}" title="Remove from list">&times;</button>
+            <img src="${escapeHtml(thumb)}" data-orig-src="${escapeHtml(url)}" alt="Preview ${idx + 1}" loading="lazy" onerror="window.__handleImgErr(this, this.dataset.origSrc)" />
+            <div class="link-preview-meta">
+              <strong>#${idx + 1}</strong>
+              <span>${isDrive ? "Google Drive" : "Image Link"}</span>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    grid.querySelectorAll("[data-remove-bulk-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const removeIdx = Number(btn.dataset.removeBulkIdx);
+        const nextLinks = bulkTextarea.value
+          .split("\n")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        nextLinks.splice(removeIdx, 1);
+        bulkTextarea.value = nextLinks.join("\n");
+        renderBulkLinkPreviews();
+      });
+    });
   }
 
   // =========================================================================
@@ -1044,12 +1370,12 @@
         return;
       }
 
+      const toast = showToast("Saving & testing Google Sheets connection...", "pending");
       try {
-        showToast("Testing Google Apps Script connection...", "info");
         await window.SiteAPI.testConnection(url, secret);
-        showToast("Connected to Google Sheets successfully!", "success");
+        toast.done("Connected to Google Sheets successfully!", "success");
       } catch (err) {
-        showToast(`Saved URL, but connection test failed: ${err.message}`, "error");
+        toast.done(`Saved URL, but connection test failed: ${err.message}`, "error");
       }
     });
 
@@ -1077,11 +1403,12 @@
       state.data.settings = nextSettings;
       renderOverview();
 
+      const toast = showToast("Saving site settings...", "pending");
       try {
         const res = await window.SiteAPI.saveSettings(nextSettings);
-        showToast(res.synced ? "Site settings saved & synced to Sheets!" : "Site settings saved locally!", "success");
+        toast.done(res.synced ? "Site settings saved & synced to Sheets!" : "Site settings saved locally!", "success");
       } catch (err) {
-        showToast(`Saved locally; Sheets sync failed: ${err.message}`, "error");
+        toast.done(`Saved locally; Sheets sync failed: ${err.message}`, "error");
       }
     });
 
@@ -1093,9 +1420,10 @@
         showToast("Enter a username and a password of at least 4 characters.", "warning");
         return;
       }
+      const toast = showToast("Updating admin login credentials...", "pending");
       window.SiteAPI.updateAdminCredentials(user, pass);
       document.getElementById("cred-password").value = "";
-      showToast("Admin login credentials updated!", "success");
+      toast.done("Admin login credentials updated!", "success");
     });
   }
 

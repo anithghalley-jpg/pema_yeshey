@@ -78,9 +78,32 @@ window.SiteAPI = (function () {
       .sort((a, b) => a.day - b.day);
   }
 
-  function normalizeData(raw, fallbackPackages = null) {
+  function normalizeBannerImages(rawBanners, fallbackBanners) {
+    const source = Array.isArray(rawBanners)
+      ? rawBanners
+      : Array.isArray(fallbackBanners)
+        ? fallbackBanners
+        : window.DEFAULT_SITE_DATA.bannerImages || [];
+
+    return window.SiteUtils.sortByOrder(
+      source
+        .map((item, idx) => ({
+          id: item.id || window.SiteUtils.generateId("bnr"),
+          sortOrder: Number(item.sortOrder || idx + 1),
+          title: String(item.title || "").trim(),
+          imageUrl: String(item.imageUrl || item.originalLink || "").trim(),
+          driveFileId: String(item.driveFileId || "").trim(),
+          updatedAt: String(item.updatedAt || "")
+        }))
+        .filter((item) => Boolean(item.imageUrl))
+    );
+  }
+
+  function normalizeData(raw, fallbackData = null) {
     const def = window.DEFAULT_SITE_DATA;
     const data = raw && typeof raw === "object" ? raw : {};
+    const fallbackPackages = fallbackData ? fallbackData.packages : null;
+    const fallbackBanners = fallbackData ? fallbackData.bannerImages : null;
 
     const defaultPkgMap = {};
     (def.packages || []).forEach((p) => {
@@ -122,6 +145,7 @@ window.SiteAPI = (function () {
         ...def.settings,
         ...(data.settings || {})
       },
+      bannerImages: normalizeBannerImages(data.bannerImages, fallbackBanners),
       packages,
       about: {
         ...def.about,
@@ -174,7 +198,31 @@ window.SiteAPI = (function () {
         throw new Error(payload?.error || "Invalid response from Google Sheets");
       }
 
-      const remoteData = normalizeData(payload.data || payload, localData.packages);
+      const rawRemote = payload.data || payload;
+      const remoteHasData = Boolean(
+        (Array.isArray(rawRemote.packages) && rawRemote.packages.length) ||
+        (Array.isArray(rawRemote.albums) && rawRemote.albums.length) ||
+        (Array.isArray(rawRemote.gallery) && rawRemote.gallery.length) ||
+        (Array.isArray(rawRemote.bannerImages) && rawRemote.bannerImages.length) ||
+        (rawRemote.about && Object.keys(rawRemote.about).some((k) => k !== "highlights" && rawRemote.about[k])) ||
+        (rawRemote.settings && Object.keys(rawRemote.settings).length)
+      );
+
+      // If the connected Google Sheet is brand-new and completely empty, keep local/dummy data
+      if (!remoteHasData) {
+        return {
+          data: localData,
+          source: "local_uninitialized_sheet",
+          remoteConfigured: true
+        };
+      }
+
+      // If BannerImages sheet has never been populated yet while other sheets exist, preserve local/default banners
+      if (Array.isArray(rawRemote.bannerImages) && rawRemote.bannerImages.length === 0 && localData.bannerImages.length > 0) {
+        rawRemote.bannerImages = undefined;
+      }
+
+      const remoteData = normalizeData(rawRemote, localData);
       saveLocalData(remoteData);
       return {
         data: remoteData,
@@ -236,6 +284,25 @@ window.SiteAPI = (function () {
     data.packages = window.SiteUtils.sortByOrder(packages);
     saveLocalData(data);
     return postToSheets("replacePackages", { packages: data.packages });
+  }
+
+  async function saveBannerImages(bannerImages, { saveExternalToDrive = false } = {}) {
+    const data = getLocalData();
+    data.bannerImages = window.SiteUtils.sortByOrder(bannerImages);
+    saveLocalData(data);
+    const res = await postToSheets("replaceBannerImages", {
+      bannerImages: data.bannerImages,
+      saveExternalToDrive
+    });
+    if (res.synced && res.response && Array.isArray(res.response.bannerImages)) {
+      data.bannerImages = normalizeBannerImages(res.response.bannerImages);
+      saveLocalData(data);
+    }
+    return {
+      ...res,
+      bannerImages: data.bannerImages,
+      driveWarning: res.response?.driveWarning || ""
+    };
   }
 
   async function saveAbout(about) {
@@ -303,7 +370,7 @@ window.SiteAPI = (function () {
         const parsed = JSON.parse(saved);
         if (parsed.username && parsed.password) return parsed;
       }
-    } catch (_) {}
+    } catch (_) { }
     return { ...window.SITE_CONFIG.DEFAULT_ADMIN };
   }
 
@@ -358,6 +425,7 @@ window.SiteAPI = (function () {
     resetToDefaultData,
     loadAllData,
     savePackages,
+    saveBannerImages,
     saveAbout,
     saveAlbumsAndGallery,
     saveSettings,

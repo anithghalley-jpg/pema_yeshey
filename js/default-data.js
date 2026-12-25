@@ -15,6 +15,41 @@ window.DEFAULT_SITE_DATA = {
     footerNote: "Crafted for unforgettable small-group & private guided adventures."
   },
 
+  bannerImages: [
+    {
+      id: "bnr-1",
+      sortOrder: 1,
+      title: "Highland Peaks at Sunrise",
+      imageUrl: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1800&q=80",
+      driveFileId: "",
+      updatedAt: "2026-12-25T10:00:00Z"
+    },
+    {
+      id: "bnr-2",
+      sortOrder: 2,
+      title: "Turquoise Coastal Horizons",
+      imageUrl: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1800&q=80",
+      driveFileId: "",
+      updatedAt: "2026-12-25T10:05:00Z"
+    },
+    {
+      id: "bnr-3",
+      sortOrder: 3,
+      title: "Ancient Valley Ridges",
+      imageUrl: "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1800&q=80",
+      driveFileId: "",
+      updatedAt: "2026-12-25T10:10:00Z"
+    },
+    {
+      id: "bnr-4",
+      sortOrder: 4,
+      title: "Misty Cedar Rainforest",
+      imageUrl: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=1800&q=80",
+      driveFileId: "",
+      updatedAt: "2026-12-25T10:15:00Z"
+    }
+  ],
+
   packages: [
     {
       id: "pkg-1",

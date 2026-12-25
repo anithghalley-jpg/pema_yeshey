@@ -1,23 +1,29 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>TerraTrail Expeditions — Guided Travel Packages</title>
-  <meta name="description" content="Explore curated travel packages, meet your local guide, and browse trip photo albums." />
+  <meta name="description"
+    content="Explore curated travel packages, meet your local guide, and browse trip photo albums." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
+
 <body>
   <!-- Header & Navigation -->
   <header class="site-header">
     <div class="container header-inner">
       <a href="#packages" class="brand" id="brand-link" aria-label="Home">
         <span class="brand-mark" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 19L9 7l4.5 7.5L16.5 11 21 19H3z"/>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 19L9 7l4.5 7.5L16.5 11 21 19H3z" />
           </svg>
         </span>
         <span class="brand-text">
@@ -28,15 +34,25 @@
 
       <nav class="main-nav" aria-label="Primary navigation">
         <button type="button" class="nav-tab is-active" data-tab="packages" aria-selected="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M8 2v4M16 2v4M3 10h18" />
+          </svg>
           <span>Packages</span>
         </button>
         <button type="button" class="nav-tab" data-tab="about" aria-selected="false">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M5 20c0-3.8 3.1-6 7-6s7 2.2 7 6"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M5 20c0-3.8 3.1-6 7-6s7 2.2 7 6" />
+          </svg>
           <span>About</span>
         </button>
         <button type="button" class="nav-tab" data-tab="gallery" aria-selected="false">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <circle cx="8.5" cy="8.5" r="1.5" />
+            <path d="M21 15l-5-5L5 21" />
+          </svg>
           <span>Gallery</span>
         </button>
       </nav>
@@ -47,12 +63,18 @@
   <main id="main-content">
     <!-- TAB 1: PACKAGES (Homepage) -->
     <section id="tab-packages" class="tab-panel is-active" aria-labelledby="packages-heading">
-      <div class="hero">
+      <div class="hero" id="hero-banner">
+        <div class="hero-banner-carousel" aria-hidden="true">
+          <div class="hero-banner-track" id="hero-banner-track"></div>
+          <div class="hero-banner-overlay"></div>
+        </div>
+
         <div class="container hero-inner">
           <div class="hero-copy">
             <span class="eyebrow">Guided Expeditions &amp; Custom Tours</span>
             <h1 id="packages-heading">Journeys designed with local heart and mountain craft.</h1>
-            <p id="hero-subtitle">Select any travel package below to expand full itinerary highlights, additional photos, inclusions, and direct booking details.</p>
+            <p id="hero-subtitle">Select any travel package below to expand full itinerary highlights, additional
+              photos, inclusions, and direct booking details.</p>
             <div class="hero-actions">
               <a href="#packages-grid" class="btn btn-primary">Explore Packages</a>
               <button type="button" class="btn btn-ghost" data-jump-tab="about">Meet Your Guide</button>
@@ -73,6 +95,17 @@
             </div>
           </div>
         </div>
+
+        <div class="container hero-banner-controls" id="hero-banner-controls" hidden>
+          <span class="hero-slide-caption" id="hero-slide-caption"></span>
+          <div class="hero-slide-nav">
+            <button type="button" class="hero-slide-arrow" id="hero-prev-btn"
+              aria-label="Previous banner image">&#8249;</button>
+            <div class="hero-slide-dots" id="hero-slide-dots" role="tablist" aria-label="Banner slides"></div>
+            <button type="button" class="hero-slide-arrow" id="hero-next-btn"
+              aria-label="Next banner image">&#8250;</button>
+          </div>
+        </div>
       </div>
 
       <div class="container section-block">
@@ -82,8 +115,12 @@
             <p class="muted">Click any package card to expand full descriptions, gallery photos, and highlights.</p>
           </div>
           <div class="search-wrap">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
-            <input type="search" id="package-search" placeholder="Search destination or package..." aria-label="Search packages" />
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="7" />
+              <path d="M21 21l-4.35-4.35" />
+            </svg>
+            <input type="search" id="package-search" placeholder="Search destination or package..."
+              aria-label="Search packages" />
           </div>
         </div>
 
@@ -114,16 +151,27 @@
           </div>
         </div>
 
-        <!-- Album filter chips -->
-        <div id="album-filter-bar" class="album-filter-bar"></div>
+        <!-- Small Independently Scrollable Sequence of Albums -->
+        <div id="album-strip-section" class="album-strip-section" hidden>
+          <div class="album-strip-top">
+            <span class="album-strip-label">Browse Albums</span>
+            <div class="album-strip-controls">
+              <button type="button" class="strip-scroll-btn" id="album-strip-prev"
+                aria-label="Scroll albums left">&#8249;</button>
+              <button type="button" class="strip-scroll-btn" id="album-strip-next"
+                aria-label="Scroll albums right">&#8250;</button>
+            </div>
+          </div>
+          <div id="album-strip-track" class="album-strip-track" role="list"></div>
+        </div>
 
         <!-- Albums Overview Grid -->
         <div id="albums-grid" class="albums-grid"></div>
 
-        <!-- Active Album Header + Photos Grid -->
+        <!-- Expanded Album Looping Left/Right Carousel Viewer -->
         <div id="album-detail-view" hidden>
+          <div id="album-carousel-stage" class="album-carousel-stage"></div>
           <div id="album-detail-header" class="album-detail-header"></div>
-          <div id="photos-grid" class="photos-grid"></div>
         </div>
       </div>
     </section>
@@ -149,7 +197,8 @@
   <!-- Lightbox Modal -->
   <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Image viewer" hidden>
     <button type="button" class="lightbox-close" id="lightbox-close" aria-label="Close viewer">&times;</button>
-    <button type="button" class="lightbox-nav lightbox-prev" id="lightbox-prev" aria-label="Previous image">&#8249;</button>
+    <button type="button" class="lightbox-nav lightbox-prev" id="lightbox-prev"
+      aria-label="Previous image">&#8249;</button>
     <figure class="lightbox-figure">
       <img id="lightbox-img" src="" alt="" />
       <figcaption class="lightbox-caption">
@@ -170,4 +219,5 @@
   <script src="./js/api.js"></script>
   <script src="./js/visitor.js"></script>
 </body>
+
 </html>
